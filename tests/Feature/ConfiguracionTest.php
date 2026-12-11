@@ -5,7 +5,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-it('allows the authenticated user to update their configuration settings', function () {
+it('keeps admin users in read-only mode for configuration data', function () {
     $user = User::factory()->create([
         'name' => 'Carlos Mendoza',
         'rol' => 'admin',
@@ -16,27 +16,28 @@ it('allows the authenticated user to update their configuration settings', funct
         ->assertOk()
         ->assertSeeText('Configuración')
         ->assertSeeText('Perfil del Personal')
-        ->assertSeeText('Cambiar contraseña');
+        ->assertDontSeeText('Actualizar Perfil')
+        ->assertDontSeeText('Cambiar contraseña');
 
     $this->actingAs($user)
         ->post(route('configuracion.perfil'), [
             'nombre' => 'Carlos Mendoza Jr.',
             'turno' => 'Mañana (6:00 AM - 2:00 PM)',
         ])
-        ->assertRedirect(route('configuracion'));
+        ->assertForbidden();
+
+    $this->actingAs($user)
+        ->post(route('configuracion.password'), [
+            'password_actual' => 'wrong-password',
+            'password_nueva' => 'NuevaPassword2026',
+            'password_nueva_confirmation' => 'NuevaPassword2026',
+        ])
+        ->assertForbidden();
 
     $this->actingAs($user)
         ->post(route('configuracion.mensaje'), [
             'plantilla' => '¡Hola! Tienes un paquete esperando en portería.',
             'activar_wpp' => '1',
         ])
-        ->assertRedirect(route('configuracion'));
-
-    $this->actingAs($user)
-        ->get(route('configuracion'))
-        ->assertOk()
-        ->assertSeeText('Perfil del Personal')
-        ->assertSeeText('Turno Asignado')
-        ->assertSeeText('Cambiar contraseña')
-        ->assertSeeText('Mensajes de WhatsApp');
+        ->assertForbidden();
 });

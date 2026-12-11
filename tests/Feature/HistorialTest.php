@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\AutorizacionRetiro;
 use App\Models\Paquete;
 use App\Models\Residente;
@@ -15,13 +15,14 @@ test('the administrator can audit delivery traceability in history', function ()
     $residente = Residente::factory()->create([
         'nombre' => 'Camila Torres',
     ]);
-    $apartamento = Apartamento::factory()->create(['codigo' => 'B20']);
-    $residente->apartamentos()->attach($apartamento);
+    $casa = Casa::factory()->create(['codigo' => 'B20']);
+    $residente->casas()->attach($casa);
     $paquete = Paquete::query()->create([
         'residente_id' => $residente->id,
-        'apartamento_id' => $apartamento->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Coordinadora',
-        'guia' => 'COOR-HISTORIAL-001',
+        'destinatario' => 'Camila Torres',
+        'direccion' => 'B20',
         'detalles' => 'Sobre',
         'estado' => 'Entregado',
         'entregado_por' => $vigilante->id,
@@ -42,7 +43,7 @@ test('the administrator can audit delivery traceability in history', function ()
         ->assertOk()
         ->assertSeeText($paquete->created_at->format('d/m/Y H:i'))
         ->assertSeeText('Camila Torres')
-        ->assertSeeText('COOR-HISTORIAL-001')
+        ->assertSeeText('B20')
         ->assertSeeText('Vigilante de entrega')
         ->assertSeeText('Recibido por:')
         ->assertSeeText('Pedro Pérez')

@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\AutorizacionRetiro;
 use App\Models\Paquete;
 use App\Models\Residente;
@@ -12,18 +12,18 @@ uses(RefreshDatabase::class);
 function paquetePendienteParaAutorizacion(): array
 {
     $residente = Residente::factory()->create();
-    $apartamento = Apartamento::factory()->create();
-    $residente->apartamentos()->attach($apartamento);
+    $casa = Casa::factory()->create();
+    $residente->casas()->attach($casa);
     $paquete = Paquete::query()->create([
         'residente_id' => $residente->id,
-        'apartamento_id' => $apartamento->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Servientrega',
-        'guia' => 'AUT-123456',
+        'destinatario' => $residente->nombre,
         'estado' => 'Pendiente',
     ]);
     $usuario = User::factory()->create(['rol' => 'residente', 'residente_id' => $residente->id]);
 
-    return compact('residente', 'apartamento', 'paquete', 'usuario');
+    return compact('residente', 'casa', 'paquete', 'usuario');
 }
 
 function datosAutorizacion(): array

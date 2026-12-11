@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Models\User;
@@ -11,10 +11,10 @@ uses(RefreshDatabase::class);
 test('a resident sees only their own packages in the personal views', function () {
     $residente = Residente::factory()->create(['nombre' => 'María Fernanda López']);
     $otroResidente = Residente::factory()->create(['nombre' => 'Otro Residente']);
-    $apartamento = Apartamento::factory()->create();
-    $otroApartamento = Apartamento::factory()->create();
-    $residente->apartamentos()->attach($apartamento);
-    $otroResidente->apartamentos()->attach($otroApartamento);
+    $casa = Casa::factory()->create();
+    $otroCasa = Casa::factory()->create();
+    $residente->casas()->attach($casa);
+    $otroResidente->casas()->attach($otroCasa);
     $user = User::factory()->create([
         'rol' => 'residente',
         'residente_id' => $residente->id,
@@ -22,9 +22,8 @@ test('a resident sees only their own packages in the personal views', function (
 
     Paquete::query()->create([
         'residente_id' => $residente->id,
-        'apartamento_id' => $apartamento->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Servientrega',
-        'guia' => 'GUIA-PROPIA-001',
         'detalles' => 'Paquete propio',
         'estado' => 'Entregado',
         'fecha_entrega' => now(),
@@ -32,9 +31,8 @@ test('a resident sees only their own packages in the personal views', function (
     ]);
     Paquete::query()->create([
         'residente_id' => $otroResidente->id,
-        'apartamento_id' => $otroApartamento->id,
+        'casa_id' => $otroCasa->id,
         'empresa' => 'Coordinadora',
-        'guia' => 'GUIA-AJENA-001',
         'detalles' => 'Paquete ajeno',
         'estado' => 'Entregado',
     ]);
@@ -43,9 +41,7 @@ test('a resident sees only their own packages in the personal views', function (
         ->get(route('mis-paquetes'))
         ->assertOk()
         ->assertSeeText('Paquete propio')
-        ->assertSeeText('GUIA-PROPIA-001')
         ->assertSeeText('Recibido por: María Fernanda López')
-        ->assertDontSeeText('GUIA-AJENA-001')
         ->assertDontSeeText('Paquete ajeno');
 
     $this->actingAs($user)

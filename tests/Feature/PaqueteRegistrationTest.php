@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Models\User;
@@ -12,7 +12,7 @@ uses(RefreshDatabase::class);
 
 test('package form starts with house code and has the requested field order', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
-    $casa = Apartamento::factory()->create(['codigo' => 'A20']);
+    $casa = Casa::factory()->create(['codigo' => 'A20']);
 
     $response = $this->actingAs($vigilante)->get(route('registro-paquetes'));
 
@@ -20,12 +20,11 @@ test('package form starts with house code and has the requested field order', fu
         ->assertSee('casa_id')
         ->assertSee('Destinatario')
         ->assertSee('Empresa de Mensajería')
-        ->assertSee('Número de guía / Tracking')
+        ->assertDontSee('Número de guía / Tracking')
         ->assertSee('Fotografía del paquete')
         ->assertSee('Detalles o Descripción')
         ->assertSee('A20')
         ->assertDontSee('residente_busqueda')
-        ->assertDontSee('name="residente_id"', false)
         ->assertDontSee('id="direccion"', false)
         ->assertDontSee('Seleccione primero un residente');
 
@@ -33,35 +32,31 @@ test('package form starts with house code and has the requested field order', fu
     expect(strpos($content, 'Código de casa'))
         ->toBeLessThan(strpos($content, '> Destinatario'))
         ->and(strpos($content, '> Destinatario'))
-        ->toBeLessThan(strpos($content, 'Empresa de Mensajería'))
-        ->and(strpos($content, 'Empresa de Mensajería'))
-        ->toBeLessThan(strpos($content, 'Número de guía / Tracking'));
+        ->toBeLessThan(strpos($content, 'Empresa de Mensajería'));
 });
 
 test('a guard can register a package from its house and the unique active resident is inferred', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $residente = Residente::factory()->create(['nombre' => 'Laura Fernanda Gómez']);
     $residenteSuplantado = Residente::factory()->create();
-    $casa = Apartamento::factory()->create(['codigo' => 'A99']);
+    $casa = Casa::factory()->create(['codigo' => 'A99']);
     $residente->casas()->attach($casa);
 
     $this->actingAs($vigilante)
         ->post(route('paquetes.store'), [
             'casa_id' => $casa->id,
-            'residente_id' => $residenteSuplantado->id,
+            'destinatario' => $residente->nombre,
             'empresa' => 'Servientrega',
-            'guia' => 'SER123456789',
             'detalles' => 'Caja mediana',
         ])
         ->assertRedirect(route('confirmacion'));
 
     $this->assertDatabaseHas('paquetes', [
         'residente_id' => $residente->id,
-        'apartamento_id' => $casa->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Servientrega',
         'destinatario' => 'Laura Fernanda Gómez',
         'direccion' => 'A99',
-        'guia' => 'SER123456789',
         'estado' => 'Pendiente',
     ]);
 
@@ -73,11 +68,39 @@ test('a guard can register a package from its house and the unique active reside
     ]);
 });
 
-test('a manually edited recipient keeps the house and does not assign another resident identity', function () {
+test('a guard can select a resident in a shared house and the resident sees only that package', function () {
+    $vigilante = User::factory()->create(['rol' => 'vigilante']);
+    $residente = Residente::factory()->create(['nombre' => 'Mariana López Ramírez']);
+    $otroResidente = Residente::factory()->create(['nombre' => 'Camila Torres']);
+    $casa = Casa::factory()->create(['codigo' => 'C20']);
+    $residente->casas()->attach($casa);
+    $otroResidente->casas()->attach($casa);
+    $cuentaResidente = User::factory()->create(['rol' => 'residente', 'residente_id' => $residente->id]);
+    $cuentaOtroResidente = User::factory()->create(['rol' => 'residente', 'residente_id' => $otroResidente->id]);
+
+    $this->actingAs($vigilante)->post(route('paquetes.store'), [
+        'casa_id' => $casa->id,
+        'residente_id' => $residente->id,
+        'empresa' => 'Servientrega',
+        'detalles' => 'Paquete asociado a la residente seleccionada',
+    ])->assertRedirect(route('confirmacion'));
+
+    $paquete = Paquete::query()->where('detalles', 'Paquete asociado a la residente seleccionada')->sole();
+    expect($paquete->residente_id)->toBe($residente->id)
+        ->and($paquete->casa_id)->toBe($casa->id);
+
+    $this->actingAs($cuentaResidente)->get(route('mis-paquetes'))
+        ->assertOk()->assertSeeText('Paquete asociado a la residente seleccionada');
+
+    $this->actingAs($cuentaOtroResidente)->get(route('mis-paquetes'))
+        ->assertOk()->assertDontSeeText('Paquete asociado a la residente seleccionada');
+});
+
+test('a manually entered recipient is not assigned to a different resident identity', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $residentePrincipal = Residente::factory()->create(['nombre' => 'Camila Principal']);
     $residenteOtro = Residente::factory()->create(['nombre' => 'Persona Invitada']);
-    $casa = Apartamento::factory()->create(['codigo' => 'B99']);
+    $casa = Casa::factory()->create(['codigo' => 'B99']);
     $residentePrincipal->casas()->attach($casa);
 
     $this->actingAs($vigilante)->post(route('paquetes.store'), [
@@ -87,21 +110,21 @@ test('a manually edited recipient keeps the house and does not assign another re
     ])->assertRedirect(route('confirmacion'));
 
     $this->assertDatabaseHas('paquetes', [
-        'residente_id' => $residentePrincipal->id,
-        'apartamento_id' => $casa->id,
+        'residente_id' => null,
+        'casa_id' => $casa->id,
         'destinatario' => 'Persona Invitada',
         'direccion' => 'B99',
     ]);
-    $this->assertDatabaseMissing('paquetes', ['residente_id' => $residenteOtro->id]);
+    $this->assertDatabaseMissing('paquetes', ['residente_id' => $residentePrincipal->id]);
 });
 
 test('a house without one unique active resident allows a manually entered recipient', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
-    $casa = Apartamento::factory()->create(['codigo' => 'F99']);
+    $casa = Casa::factory()->create(['codigo' => 'F99']);
 
     $this->actingAs($vigilante)->get(route('registro-paquetes'))
         ->assertOk()
-        ->assertSee('Esta casa no tiene un residente principal único registrado. Escribe manualmente el nombre del destinatario.');
+        ->assertSee('Selecciona la casa para cargar sus residentes; al elegir uno, el sistema completará su nombre y asociación.');
 
     $this->actingAs($vigilante)->post(route('paquetes.store'), [
         'casa_id' => $casa->id,
@@ -111,7 +134,7 @@ test('a house without one unique active resident allows a manually entered recip
 
     $this->assertDatabaseHas('paquetes', [
         'residente_id' => null,
-        'apartamento_id' => $casa->id,
+        'casa_id' => $casa->id,
         'destinatario' => 'Visitante de F99',
         'direccion' => 'F99',
     ]);
@@ -119,7 +142,7 @@ test('a house without one unique active resident allows a manually entered recip
 
 test('a house with multiple active residents does not guess the recipient identity', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
-    $casa = Apartamento::factory()->create(['codigo' => 'C99']);
+    $casa = Casa::factory()->create(['codigo' => 'C99']);
     Residente::factory()->create()->casas()->attach($casa);
     Residente::factory()->create()->casas()->attach($casa);
 
@@ -131,15 +154,15 @@ test('a house with multiple active residents does not guess the recipient identi
 
     $this->assertDatabaseHas('paquetes', [
         'residente_id' => null,
-        'apartamento_id' => $casa->id,
+        'casa_id' => $casa->id,
         'destinatario' => 'Destinatario de C1',
     ]);
 });
 
 test('package registration requires a registered active house, company and recipient when not inferable', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
-    $casaInactiva = Apartamento::factory()->create(['activo' => false]);
-    $casaVacia = Apartamento::factory()->create(['codigo' => 'F99']);
+    $casaInactiva = Casa::factory()->create(['activo' => false]);
+    $casaVacia = Casa::factory()->create(['codigo' => 'F99']);
 
     $this->actingAs($vigilante)->from(route('registro-paquetes'))->post(route('paquetes.store'), [
         'casa_id' => 999999,
@@ -177,7 +200,7 @@ test('a guard can register a package with an optional photo stored on the public
     Storage::fake('public');
 
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
-    $casa = Apartamento::factory()->create();
+    $casa = Casa::factory()->create();
 
     $this->actingAs($vigilante)
         ->post(route('paquetes.store'), [
@@ -191,7 +214,6 @@ test('a guard can register a package with an optional photo stored on the public
     $paquete = Paquete::query()->sole();
 
     expect($paquete->estado)->toBe('Pendiente')
-        ->and($paquete->guia)->toBeNull()
         ->and($paquete->foto)->toStartWith('paquetes/');
 
     Storage::disk('public')->assertExists($paquete->foto);
@@ -199,7 +221,7 @@ test('a guard can register a package with an optional photo stored on the public
 
 test('a package rejects an invalid uploaded file', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
-    $casa = Apartamento::factory()->create();
+    $casa = Casa::factory()->create();
 
     $this->actingAs($vigilante)
         ->from(route('registro-paquetes'))

@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Models\User;
@@ -12,17 +12,16 @@ uses(RefreshDatabase::class);
 function crearPaqueteReporte(array $atributos = []): Paquete
 {
     $residente = $atributos['residente'] ?? Residente::factory()->create();
-    $apartamento = $atributos['apartamento'] ?? Apartamento::factory()->create();
-    $residente->apartamentos()->syncWithoutDetaching([$apartamento->id]);
+    $casa = $atributos['casa'] ?? Casa::factory()->create();
+    $residente->casas()->syncWithoutDetaching([$casa->id]);
 
     return Paquete::query()->create(array_merge([
         'residente_id' => $residente->id,
-        'apartamento_id' => $apartamento->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Mensajería Ágil',
-        'guia' => 'GUIA-'.fake()->unique()->numerify('####'),
         'detalles' => 'Paquete de prueba',
         'estado' => 'Pendiente',
-    ], collect($atributos)->except(['residente', 'apartamento'])->all()));
+    ], collect($atributos)->except(['residente', 'casa'])->all()));
 }
 
 test('administrator can access reports while other roles are forbidden', function () {
@@ -43,7 +42,7 @@ test('reports calculate package flow and average pickup time from delivered pack
     $entregadoDos = crearPaqueteReporte(['estado' => 'Entregado', 'fecha_entrega' => now()->subHours(20)]);
     Paquete::whereKey($entregadoUno)->update(['created_at' => now()->subHours(14), 'updated_at' => now()->subHours(14)]);
     Paquete::whereKey($entregadoDos)->update(['created_at' => now()->subHours(26), 'updated_at' => now()->subHours(26)]);
-    crearPaqueteReporte(['guia' => 'PENDIENTE-ANTIGUO']);
+    crearPaqueteReporte(['detalles' => 'PENDIENTE-ANTIGUO']);
 
     $this->actingAs($admin)->get(route('reportes', ['dias_custodia' => 3]))
         ->assertOk()
@@ -59,15 +58,17 @@ test('reports calculate package flow and average pickup time from delivered pack
 test('reports apply date and state filters and keep them in pagination', function () {
     Carbon::setTestNow('2026-09-02 12:00:00');
     $admin = User::factory()->create(['rol' => 'admin']);
-    $viejo = crearPaqueteReporte(['guia' => 'GUIA-VIEJA']);
+
+    $viejo = crearPaqueteReporte(['destinatario' => 'Destinatario fuera del rango', 'estado' => 'Pendiente']);
     Paquete::whereKey($viejo)->update(['created_at' => now()->subDays(10), 'updated_at' => now()->subDays(10)]);
+
     foreach (range(1, 16) as $numero) {
-        crearPaqueteReporte(['guia' => "PENDIENTE-{$numero}"]);
+        crearPaqueteReporte(['destinatario' => "Cliente pendiente {$numero}", 'estado' => 'Pendiente']);
     }
-    crearPaqueteReporte(['estado' => 'Entregado', 'guia' => 'ENTREGADO-FUERA', 'fecha_entrega' => now()]);
+    crearPaqueteReporte(['destinatario' => 'Destinatario entregado fuera', 'estado' => 'Entregado', 'fecha_entrega' => now()]);
 
     $respuesta = $this->actingAs($admin)->get(route('reportes', ['fecha_desde' => '2026-09-01', 'fecha_hasta' => '2026-09-02', 'estado' => 'Pendiente']));
-    $respuesta->assertOk()->assertDontSee('GUIA-VIEJA')->assertDontSee('ENTREGADO-FUERA')->assertSee('PENDIENTE-1');
+    $respuesta->assertOk()->assertDontSee('Destinatario fuera del rango')->assertDontSee('Destinatario entregado fuera')->assertSee('Cliente pendiente 1');
     expect($respuesta->viewData('paquetes')->nextPageUrl())->toContain('estado=Pendiente')->and($respuesta->viewData('paquetes')->nextPageUrl())->toContain('fecha_desde=2026-09-01');
 
     Carbon::setTestNow();
@@ -76,10 +77,10 @@ test('reports apply date and state filters and keep them in pagination', functio
 test('reports identify only old pending packages in custody and handle no deliveries', function () {
     Carbon::setTestNow('2026-09-10 12:00:00');
     $admin = User::factory()->create(['rol' => 'admin']);
-    $antiguo = crearPaqueteReporte(['guia' => 'CUSTODIA-ANTIGUO']);
+    $antiguo = crearPaqueteReporte(['destinatario' => 'CUSTODIA-ANTIGUO']);
     Paquete::whereKey($antiguo)->update(['created_at' => now()->subDays(4), 'updated_at' => now()->subDays(4)]);
-    crearPaqueteReporte(['guia' => 'CUSTODIA-RECIENTE']);
-    crearPaqueteReporte(['estado' => 'Entregado', 'guia' => 'ENTREGADO-ANTIGUO', 'fecha_entrega' => now()->subDay()]);
+    crearPaqueteReporte(['destinatario' => 'CUSTODIA-RECIENTE']);
+    crearPaqueteReporte(['estado' => 'Entregado', 'destinatario' => 'ENTREGADO-ANTIGUO', 'fecha_entrega' => now()->subDay()]);
 
     $this->actingAs($admin)->get(route('reportes', ['dias_custodia' => 3]))
         ->assertViewHas('enCustodia', 1)
@@ -95,13 +96,13 @@ test('csv export respects filters and contains utf8 headers with historical rela
     $admin = User::factory()->create(['rol' => 'admin']);
     $guardaInactivo = User::factory()->create(['rol' => 'vigilante', 'name' => 'Guarda Histórico', 'activo' => false]);
     $residenteInactivo = Residente::factory()->create(['nombre' => 'María Histórica', 'activo' => false]);
-    $apartamentoInactivo = Apartamento::factory()->create(['codigo' => 'E15', 'activo' => false]);
-    $incluido = crearPaqueteReporte(['residente' => $residenteInactivo, 'apartamento' => $apartamentoInactivo, 'estado' => 'Entregado', 'guia' => 'GUIA-INCLUIDA', 'fecha_entrega' => now(), 'entregado_por' => $guardaInactivo->id, 'recibido_por' => 'Tercero Autorizado']);
+    $casaInactivo = Casa::factory()->create(['codigo' => 'E15', 'activo' => false]);
+    $incluido = crearPaqueteReporte(['residente' => $residenteInactivo, 'casa' => $casaInactivo, 'estado' => 'Entregado', 'detalles' => 'GUIA-INCLUIDA', 'fecha_entrega' => now(), 'entregado_por' => $guardaInactivo->id, 'recibido_por' => 'Tercero Autorizado']);
     Paquete::whereKey($incluido)->update(['created_at' => now()->subHours(2), 'updated_at' => now()->subHours(2)]);
-    crearPaqueteReporte(['estado' => 'Pendiente', 'guia' => 'GUIA-EXCLUIDA']);
+    crearPaqueteReporte(['estado' => 'Pendiente', 'detalles' => 'GUIA-EXCLUIDA']);
 
     $respuesta = $this->actingAs($admin)->get(route('reportes.exportar', ['estado' => 'Entregado']));
     $respuesta->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
     $csv = $respuesta->streamedContent();
-    expect($csv)->toStartWith("\xEF\xBB\xBF")->toContain('Fecha recepción')->toContain('Guía')->toContain('María Histórica')->toContain('E15')->toContain('Guarda Histórico')->toContain('GUIA-INCLUIDA')->not->toContain('GUIA-EXCLUIDA')->not->toContain('Torre');
+    expect($csv)->toStartWith("\xEF\xBB\xBF")->toContain('Fecha recepción')->toContain('Destinatario')->toContain('María Histórica')->toContain('E15')->toContain('Guarda Histórico')->toContain('Tercero Autorizado')->not->toContain('GUIA-EXCLUIDA')->not->toContain('Torre');
 });

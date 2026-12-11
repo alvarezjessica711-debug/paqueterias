@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Residente;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -21,7 +21,7 @@ class ResidenteController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $casas = Apartamento::query()
+        $casas = Casa::query()
             ->where('activo', true)
             ->orderBy('codigo')
             ->get();
@@ -31,13 +31,15 @@ class ResidenteController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        abort_unless(auth()->user()?->rol === 'superadmin', 403);
+
         $request->merge(['casas' => $request->input('casas', $request->input('apartamentos'))]);
         $validated = $request->validate([
             'nombre' => ['required', 'string', 'max:255'],
             'telefono' => ['nullable', 'string', 'max:30'],
             'correo' => ['nullable', 'email', 'max:255'],
             'casas' => ['required', 'array', 'min:1'],
-            'casas.*' => ['integer', 'exists:apartamentos,id'],
+            'casas.*' => ['integer', 'exists:casas,id'],
         ], [
             'nombre.required' => 'Debes ingresar el nombre del residente.',
             'correo.email' => 'El correo electronico no es valido.',
@@ -59,16 +61,20 @@ class ResidenteController extends Controller
 
     public function edit(Residente $residente): View
     {
+        abort_unless(auth()->user()?->rol === 'superadmin', 403);
+
         $residente->load(['casas', 'user']);
-        $casas = Apartamento::query()->where('activo', true)->orWhereIn('id', $residente->casas->pluck('id'))->orderBy('codigo')->get();
+        $casas = Casa::query()->where('activo', true)->orWhereIn('id', $residente->casas->pluck('id'))->orderBy('codigo')->get();
 
         return view('residente-editar', compact('residente', 'casas'));
     }
 
     public function update(Request $request, Residente $residente): RedirectResponse
     {
+        abort_unless(auth()->user()?->rol === 'superadmin', 403);
+
         $request->merge(['casas' => $request->input('casas', $request->input('apartamentos'))]);
-        $data = $request->validate(['nombre' => ['required', 'string', 'max:255'], 'telefono' => ['nullable', 'string', 'max:30'], 'correo' => ['nullable', 'email', 'max:255'], 'casas' => ['required', 'array', 'min:1'], 'casas.*' => ['integer', 'exists:apartamentos,id'], 'email_acceso' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($residente->user)], 'password' => ['nullable', 'string', 'min:8', 'confirmed']]);
+        $data = $request->validate(['nombre' => ['required', 'string', 'max:255'], 'telefono' => ['nullable', 'string', 'max:30'], 'correo' => ['nullable', 'email', 'max:255'], 'casas' => ['required', 'array', 'min:1'], 'casas.*' => ['integer', 'exists:casas,id'], 'email_acceso' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($residente->user)], 'password' => ['nullable', 'string', 'min:8', 'confirmed']]);
         DB::transaction(function () use ($data, $residente) {
             $residente->update(['nombre' => $data['nombre'], 'telefono' => $data['telefono'] ?? null, 'correo' => $data['correo'] ?? null]);
             $residente->casas()->sync($data['casas']);
@@ -87,6 +93,8 @@ class ResidenteController extends Controller
 
     public function toggle(Residente $residente): RedirectResponse
     {
+        abort_unless(auth()->user()?->rol === 'superadmin', 403);
+
         $activo = ! $residente->activo;
         $residente->update(['activo' => $activo]);
         $residente->user?->update(['activo' => $activo]);
@@ -96,6 +104,7 @@ class ResidenteController extends Controller
 
     public function createAccount(Residente $residente): View
     {
+        abort_unless(auth()->user()?->rol === 'superadmin', 403);
         abort_if($residente->user()->exists(), 422, 'Este residente ya tiene una cuenta de acceso.');
         $residente->load('casas');
 
@@ -104,6 +113,8 @@ class ResidenteController extends Controller
 
     public function storeAccount(Request $request, Residente $residente): RedirectResponse
     {
+        abort_unless(auth()->user()?->rol === 'superadmin', 403);
+
         $data = $request->validate([
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:12', 'confirmed'],

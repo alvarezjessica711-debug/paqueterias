@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Residente;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,8 +12,8 @@ test('only a superadmin creates an account for an existing resident once', funct
     $admin = User::factory()->create(['rol' => 'admin']);
     $superadmin = User::factory()->create(['rol' => 'superadmin']);
     $residente = Residente::factory()->create(['correo' => 'historial@example.test']);
-    $apartamento = Apartamento::factory()->create();
-    $residente->apartamentos()->attach($apartamento);
+    $casa = Casa::factory()->create();
+    $residente->casas()->attach($casa);
 
     $this->actingAs($admin)->post(route('residentes.cuenta.store', $residente), [
         'email' => 'acceso@example.test', 'password' => 'password-segura', 'password_confirmation' => 'password-segura',

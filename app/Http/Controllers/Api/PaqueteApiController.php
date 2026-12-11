@@ -6,6 +6,7 @@ use App\Models\AutorizacionRetiro;
 use App\Models\Paquete;
 use App\Models\PaqueteAuditoria;
 use App\Models\Residente;
+use App\Support\FechaHora;
 use App\Notifications\NuevoPaqueteNotification;
 use App\Services\WhatsAppDeliveryCodeService;
 use Illuminate\Http\JsonResponse;
@@ -63,24 +64,23 @@ class PaqueteApiController extends ApiController
             'usuario' => $evento->usuario?->name,
             'accion' => $evento->accion,
             'campo' => $evento->campo,
-            'valor_anterior' => $evento->valor_anterior,
-            'valor_nuevo' => $evento->valor_nuevo,
-            'fecha' => $evento->created_at?->toISOString(),
+            'valor_anterior' => FechaHora::valorAuditoriaApi($evento->campo, $evento->valor_anterior),
+            'valor_nuevo' => FechaHora::valorAuditoriaApi($evento->campo, $evento->valor_nuevo),
+            'fecha' => $evento->created_at?->toIso8601String(),
         ])]);
     }
 
     public function store(Request $request): JsonResponse
     {
-        if ($request->exists('casa_id') || $request->exists('apartamento_id')) {
-            $request->merge(['casa_id' => $request->input('casa_id', $request->input('apartamento_id'))]);
+        if (! $request->exists('casa_id') && $request->exists('apartamento_id')) {
+            $request->merge(['casa_id' => $request->input('apartamento_id')]);
         }
         $data = $request->validate([
             'residente_id' => ['required', 'integer', 'exists:residentes,id'],
-            'casa_id' => ['required', 'integer', 'exists:apartamentos,id'],
+            'casa_id' => ['required', 'integer', 'exists:casas,id'],
             'empresa' => ['required', 'string', 'max:255'],
             'destinatario' => ['required', 'string', 'max:255'],
             'direccion' => ['nullable', 'string', 'max:255'],
-            'guia' => ['required', 'string', 'max:100'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
             'detalles' => ['nullable', 'string'],
         ], [], ['casa_id' => 'código de casa']);
@@ -91,7 +91,7 @@ class PaqueteApiController extends ApiController
             throw ValidationException::withMessages(['casa_id' => 'La casa activa seleccionada no pertenece al residente.']);
         }
         unset($data['casa_id']);
-        $data['apartamento_id'] = $casa->id;
+        $data['casa_id'] = $casa->id;
 
         if ($request->hasFile('foto')) {
             $data['foto'] = $request->file('foto')->store('paquetes', 'public');
@@ -135,16 +135,15 @@ class PaqueteApiController extends ApiController
             return $this->error('Solo se pueden actualizar paquetes pendientes.', 409);
         }
 
-        if ($request->exists('casa_id') || $request->exists('apartamento_id')) {
-            $request->merge(['casa_id' => $request->input('casa_id', $request->input('apartamento_id'))]);
+        if (! $request->exists('casa_id') && $request->exists('apartamento_id')) {
+            $request->merge(['casa_id' => $request->input('apartamento_id')]);
         }
         $data = $request->validate([
             'residente_id' => ['sometimes', 'required', 'integer', 'exists:residentes,id'],
-            'casa_id' => ['sometimes', 'required', 'integer', 'exists:apartamentos,id'],
+            'casa_id' => ['sometimes', 'required', 'integer', 'exists:casas,id'],
             'empresa' => ['sometimes', 'required', 'string', 'max:255'],
             'destinatario' => ['sometimes', 'required', 'string', 'max:255'],
             'direccion' => ['sometimes', 'required', 'string', 'max:255'],
-            'guia' => ['sometimes', 'required', 'string', 'max:100'],
             'detalles' => ['sometimes', 'nullable', 'string'],
             'estado' => ['prohibited'],
             'entregado_por' => ['prohibited'],
@@ -152,16 +151,11 @@ class PaqueteApiController extends ApiController
             'recibido_por' => ['prohibited'],
         ], [], ['casa_id' => 'código de casa']);
 
-        if (array_key_exists('casa_id', $data)) {
-            $data['apartamento_id'] = $data['casa_id'];
-            unset($data['casa_id']);
-        }
-
         $residenteId = $data['residente_id'] ?? $paquete->residente_id;
-        $apartamentoId = $data['apartamento_id'] ?? $paquete->apartamento_id;
-        if (array_key_exists('residente_id', $data) || array_key_exists('apartamento_id', $data)) {
+        $casaId = $data['casa_id'] ?? $paquete->casa_id;
+        if (array_key_exists('residente_id', $data) || array_key_exists('casa_id', $data)) {
             $residente = Residente::query()->with('casas')->findOrFail($residenteId);
-            $casa = $residente->casas()->where('activo', true)->find($apartamentoId);
+            $casa = $residente->casas()->where('activo', true)->find($casaId);
             if (! $residente->activo || $casa === null) {
                 throw ValidationException::withMessages(['casa_id' => 'La casa activa seleccionada no pertenece al residente.']);
             }
@@ -172,7 +166,7 @@ class PaqueteApiController extends ApiController
 
         if (array_key_exists('direccion', $data)) {
             $data['direccion'] = $this->direccionValidada($data['direccion'], $casa?->codigo ?? '');
-        } elseif (array_key_exists('apartamento_id', $data) || array_key_exists('residente_id', $data)) {
+        } elseif (array_key_exists('casa_id', $data) || array_key_exists('residente_id', $data)) {
             $data['direccion'] = $casa?->codigo ?? '';
         }
         if (! array_key_exists('destinatario', $data) && (array_key_exists('residente_id', $data))) {
@@ -312,9 +306,9 @@ class PaqueteApiController extends ApiController
             $this->registrarAuditoria($locked, $request->user()->id, 'entregado', [
                 'estado' => ['Pendiente', 'Entregado'],
                 'entregado_por' => [null, $request->user()->id],
-                'fecha_entrega' => [null, $deliveredAt->toISOString()],
+                'fecha_entrega' => [null, $deliveredAt->toIso8601String()],
                 'recibido_por' => [null, $receiver],
-                'codigo_entrega_usado_en' => [null, $deliveredAt->toISOString()],
+                'codigo_entrega_usado_en' => [null, $deliveredAt->toIso8601String()],
             ]);
 
             return true;

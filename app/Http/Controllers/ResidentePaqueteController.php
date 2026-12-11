@@ -40,8 +40,10 @@ class ResidentePaqueteController extends Controller
 
         $filtros = $request->validate([
             'estado' => ['nullable', 'in:Todos,Pendiente,Entregado'],
-            'fecha' => ['nullable', 'date'],
-            'mes' => ['nullable', 'date_format:Y-m'],
+            'fecha_desde' => ['nullable', 'date'],
+            'fecha_hasta' => ['nullable', 'date', 'after_or_equal:fecha_desde'],
+        ], [
+            'fecha_hasta.after_or_equal' => 'La fecha desde no puede ser posterior a la fecha hasta.',
         ]);
 
         $paquetes = $this->paquetesDelResidente($residenteId, $filtros)
@@ -53,20 +55,22 @@ class ResidentePaqueteController extends Controller
 
     private function paquetesDelResidente(int $residenteId, array $filtros)
     {
-        return Paquete::query()
+        $query = Paquete::query()
             ->with(['casa', 'residente', 'autorizacionActiva'])
-            ->where('residente_id', $residenteId)
-            ->when(
-                ($filtros['estado'] ?? null) && $filtros['estado'] !== 'Todos',
-                fn ($query) => $query->where('estado', $filtros['estado'])
-            )
-            ->when($filtros['fecha'] ?? null, fn ($query, $fecha) => $query->whereDate('created_at', $fecha))
-            ->when($filtros['mes'] ?? null, function ($query, $mes) {
-                $inicio = Carbon::createFromFormat('Y-m', $mes)->startOfMonth();
-                $query->whereBetween('created_at', [$inicio, $inicio->copy()->endOfMonth()]);
-            }, function ($query) {
-                $query->where('created_at', '>=', now()->startOfMonth());
-            })
-            ->latest();
+            ->where('residente_id', $residenteId);
+
+        if (($filtros['estado'] ?? 'Todos') !== 'Todos') {
+            $query->where('estado', $filtros['estado']);
+        }
+
+        if (! empty($filtros['fecha_desde'])) {
+            $query->whereDate('created_at', '>=', $filtros['fecha_desde']);
+        }
+
+        if (! empty($filtros['fecha_hasta'])) {
+            $query->whereDate('created_at', '<=', $filtros['fecha_hasta']);
+        }
+
+        return $query->latest();
     }
 }

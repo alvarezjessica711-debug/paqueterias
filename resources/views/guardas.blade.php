@@ -33,21 +33,23 @@
 
             <div class="contenedor-tabla">
                 <table class="tabla-datos">
-                    <thead><tr><th>Nombre</th><th>Correo</th><th>Estado</th><th>Acciones</th></tr></thead>
+                    <thead><tr><th>Nombre</th><th>Correo</th><th>Estado</th>@if (auth()->user()?->rol === 'superadmin')<th>Acciones</th>@endif</tr></thead>
                     <tbody>
                         @forelse ($guardas as $guarda)
                             <tr>
                                 <td class="texto-largo">{{ $guarda->name }}</td>
                                 <td>{{ $guarda->email }}</td>
                                 <td><span class="badge {{ $guarda->activo ? 'badge-activo' : 'badge-inactivo' }}">{{ $guarda->activo ? 'Activo' : 'Inactivo' }}</span></td>
-                                <td class="acciones-columna">
-                                    <a class="btn-accion-entregar" href="{{ route('guardas.edit', $guarda) }}">Editar</a>
-                                    <form class="form-accion-tabla" method="post" action="{{ route('guardas.toggle', $guarda) }}">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button type="submit" class="btn-limpiar-filtros">{{ $guarda->activo ? 'Desactivar' : 'Reactivar' }}</button>
-                                    </form>
-                                </td>
+                                @if (auth()->user()?->rol === 'superadmin')
+                                    <td class="acciones-columna">
+                                        <a class="btn-accion-entregar" href="{{ route('guardas.edit', $guarda) }}">Editar</a>
+                                        <form class="form-accion-tabla" method="post" action="{{ route('guardas.toggle', $guarda) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="btn-limpiar-filtros">{{ $guarda->activo ? 'Desactivar' : 'Reactivar' }}</button>
+                                        </form>
+                                    </td>
+                                @endif
                             </tr>
                         @empty
                             <tr><td colspan="4">No hay vigilantes registrados.</td></tr>

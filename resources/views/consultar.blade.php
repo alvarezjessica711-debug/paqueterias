@@ -15,7 +15,7 @@
             <div class="encabezado-seccion"><h2>Consultar Entregas</h2><p>Busca rápidamente si hay algún paquete esperando en la portería.</p></div>
             <div class="contenedor-tabla panel-busqueda">
                 <form class="filtros-historial" method="get" action="{{ route('consultar') }}">
-                    <div class="filtro-grupo"><label for="busqueda">Código de casa, residente o guía</label><div class="filtro-input"><i class="fas fa-search"></i><input id="busqueda" type="search" name="busqueda" placeholder="Ej. A1, María López o guía" value="{{ $busqueda['busqueda'] ?? '' }}" autocomplete="off"></div></div>
+                    <div class="filtro-grupo"><label for="busqueda">Código de casa o residente</label><div class="filtro-input"><i class="fas fa-search"></i><input id="busqueda" type="search" name="busqueda" placeholder="Ej. A1 o María López" value="{{ $busqueda['busqueda'] ?? '' }}" autocomplete="off"></div></div>
                     <div class="filtros-botones-consultar">
                         <button type="submit" class="btn-confirmar-verde btn-buscar"><i class="fas fa-search"></i> Buscar</button>
                         <a href="{{ route('consultar') }}" class="btn-limpiar-filtros">Limpiar</a>
@@ -35,7 +35,7 @@
                 </div>
                 @if ($paquetes->count() > 0)
                     <table class="tabla-datos">
-                        <thead><tr><th>Fecha</th><th>Casa</th><th>Destinatario</th><th>Mensajería</th><th>Guía / Tracking</th><th>Autorización</th><th>Fotografía</th><th>Estado</th><th>Acción</th></tr></thead>
+                        <thead><tr><th>Fecha</th><th>Casa</th><th>Destinatario</th><th>Mensajería</th><th>Autorización</th><th>Fotografía</th><th>Estado</th><th>Acción</th></tr></thead>
                         <tbody>
                             @foreach ($paquetes as $paquete)
                                 <tr>
@@ -43,7 +43,6 @@
                                     <td>{{ $paquete->casa?->codigo ?? 'Código de casa pendiente' }}</td>
                                     <td class="texto-largo">{{ $paquete->destinatario ?: ($paquete->residente?->nombre ?? 'Sin destinatario registrado') }}</td>
                                     <td class="texto-largo">{{ $paquete->empresa }}</td>
-                                    <td>{{ $paquete->guia ?? 'Sin guía' }}</td>
                                     <td class="texto-largo">
                                         @if ($paquete->autorizacionActiva)
                                             <strong>Tercero autorizado</strong><br>

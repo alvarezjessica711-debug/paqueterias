@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -9,10 +9,10 @@ uses(RefreshDatabase::class);
 
 test('the dashboard displays recently registered packages', function () {
     $user = User::factory()->create();
-    $apartamento = Apartamento::factory()->create(['codigo' => 'A20']);
+    $casa = Casa::factory()->create(['codigo' => 'A20']);
 
     Paquete::query()->create([
-        'apartamento_id' => $apartamento->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Servientrega',
         'detalles' => 'Caja mediana',
         'estado' => 'Pendiente',
@@ -52,3 +52,34 @@ test('the dashboard shows a readable label for the authenticated user role', fun
     'administrador' => ['admin', 'Administrador'],
     'superadministrador' => ['superadmin', 'Superadministrador'],
 ]);
+
+test('the demo vigilante accounts keep unique identities and the real vigilante keeps her own name', function () {
+    $this->seed('Database\\Seeders\\DemoUserSeeder');
+
+    $vigilantes = User::query()->where('rol', 'vigilante')->orderBy('email')->get();
+
+    expect($vigilantes->pluck('email')->all())->toContain('vigilante@valledesanremo.test', 'test@example.com', 'vigilante.prueba@example.test');
+    expect($vigilantes->firstWhere('email', 'vigilante@valledesanremo.test')->name)->toBe('Evelin Arias');
+    expect($vigilantes->firstWhere('email', 'test@example.com')->name)->toBe('Carlos Andrés Ramírez');
+    expect($vigilantes->firstWhere('email', 'vigilante.prueba@example.test')->name)->toBe('Andrés Felipe Torres');
+    expect($vigilantes->pluck('name')->unique()->count())->toBe(3);
+});
+
+test('the authenticated admin and vigilante keep distinct identities in the dashboard', function () {
+    $admin = User::factory()->create(['rol' => 'admin', 'name' => 'Juan Piedradita', 'email' => 'juan.piedradita@valledesanremo.test']);
+    $vigilante = User::factory()->create(['rol' => 'vigilante', 'name' => 'Evelin Arias', 'email' => 'vigilante@valledesanremo.test']);
+
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeText('¡Hola, Juan Piedradita!')
+        ->assertSeeText('Administrador')
+        ->assertDontSeeText('Evelin Arias');
+
+    $this->actingAs($vigilante)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeText('¡Hola, Evelin Arias!')
+        ->assertSeeText('Vigilante')
+        ->assertDontSeeText('Juan Piedradita');
+});

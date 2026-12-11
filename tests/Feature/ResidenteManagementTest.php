@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Residente;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,16 +20,51 @@ test('the residents page shows residents stored in the database', function () {
         ->assertSeeText('Sin casa asociada');
 });
 
-test('an authenticated user can register a resident', function () {
-    $user = User::factory()->create(['rol' => 'admin']);
-    $apartamentos = Apartamento::factory()->count(2)->create();
+test('an admin can read the resident directory but cannot create or modify residents', function () {
+    $admin = User::factory()->create(['rol' => 'admin']);
+    $residente = Residente::factory()->create(['nombre' => 'Daniela Rojas']);
+    $casas = Casa::factory()->count(2)->create();
 
-    $this->actingAs($user)
+    $this->actingAs($admin)
+        ->get(route('residentes'))
+        ->assertOk()
+        ->assertSeeText('Daniela Rojas');
+
+    $this->actingAs($admin)
+        ->post(route('residentes.store'), [
+            'nombre' => 'Otro residente',
+            'telefono' => '312 555 6677',
+            'correo' => 'daniela@example.test',
+            'casas' => $casas->pluck('id')->all(),
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->get(route('residentes.edit', $residente))
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->patch(route('residentes.update', $residente), [
+            'nombre' => 'Residente actualizado',
+            'casas' => $casas->pluck('id')->all(),
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->patch(route('residentes.toggle', $residente))
+        ->assertForbidden();
+});
+
+test('a superadmin can register a resident and must select at least one house', function () {
+    $superadmin = User::factory()->create(['rol' => 'superadmin']);
+    $casas = Casa::factory()->count(2)->create();
+
+    $this->actingAs($superadmin)
         ->post(route('residentes.store'), [
             'nombre' => 'Daniela Rojas',
             'telefono' => '312 555 6677',
             'correo' => 'daniela@example.test',
-            'casas' => $apartamentos->pluck('id')->all(),
+            'casas' => $casas->pluck('id')->all(),
         ])
         ->assertRedirect(route('residentes'))
         ->assertSessionHas('success', 'Residente registrado correctamente.');
@@ -42,14 +77,10 @@ test('an authenticated user can register a resident', function () {
 
     $residente = Residente::query()->where('correo', 'daniela@example.test')->firstOrFail();
 
-    expect($residente->apartamentos()->pluck('apartamentos.id')->all())
-        ->toEqualCanonicalizing($apartamentos->pluck('id')->all());
-});
+    expect($residente->casas()->pluck('casas.id')->all())
+        ->toEqualCanonicalizing($casas->pluck('id')->all());
 
-test('an authenticated user must select at least one house when registering a resident', function () {
-    $user = User::factory()->create(['rol' => 'admin']);
-
-    $this->actingAs($user)
+    $this->actingAs($superadmin)
         ->from(route('residentes'))
         ->post(route('residentes.store'), [
             'nombre' => 'Andres Ramirez',

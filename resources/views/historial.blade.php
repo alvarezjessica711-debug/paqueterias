@@ -22,20 +22,7 @@
                     <div class="alerta-error">{{ session('error') }}</div>
                 @endif
 
-                <form class="filtros-historial" method="get" action="{{ route('historial') }}">
-                    <div class="filtro-grupo" style="flex: 2;">
-                        <label for="busqueda">Buscar</label>
-                        <div class="filtro-input">
-                            <i class="fas fa-search"></i>
-                            <input
-                                type="text"
-                                id="busqueda"
-                                name="busqueda"
-                                value="{{ $filtros['busqueda'] ?? '' }}"
-                                placeholder="Guía, residente, casa o empresa"
-                            >
-                        </div>
-                    </div>
+                <form class="filtros-historial grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4" method="get" action="{{ route('historial') }}">
                     <div class="filtro-grupo"><label for="residente">Residente</label><input type="text" id="residente" name="residente" class="filtro-fecha" value="{{ $filtros['residente'] ?? '' }}" placeholder="Nombre del residente"></div>
                     <div class="filtro-grupo"><label for="casa">Código de casa</label><input type="text" id="casa" name="casa" class="filtro-fecha" value="{{ $filtros['casa'] ?? '' }}" placeholder="Ej. A1"></div>
                     <div class="filtro-grupo">
@@ -48,20 +35,19 @@
                     </div>
                     <div class="filtro-grupo"><label for="fecha_desde">Fecha desde</label><input type="date" id="fecha_desde" name="fecha_desde" class="filtro-fecha" value="{{ $filtros['fecha_desde'] ?? '' }}"></div>
                     <div class="filtro-grupo"><label for="fecha_hasta">Fecha hasta</label><input type="date" id="fecha_hasta" name="fecha_hasta" class="filtro-fecha" value="{{ $filtros['fecha_hasta'] ?? '' }}"></div>
-                    <div class="filtro-grupo filtros-acciones">
-                        <label>&nbsp;</label>
-                        <div class="filtros-botones">
-                            <button type="submit" class="btn-confirmar-verde btn-buscar">
-                                <i class="fas fa-search"></i> Buscar
+                    <div class="filtro-grupo filtros-acciones flex flex-col sm:flex-row gap-2 items-end md:col-span-2">
+                        <div class="filtros-botones w-full sm:w-auto flex flex-col sm:flex-row gap-2 items-end">
+                            <button type="submit" class="btn-confirmar-verde btn-buscar w-full sm:w-auto px-4 py-2 whitespace-nowrap">
+                                <i class="fas fa-search"></i> Aplicar filtros
                             </button>
-                            <a href="{{ route('historial') }}" class="btn-limpiar-filtros">Limpiar</a>
+                            <a href="{{ route('historial') }}" class="btn-limpiar-filtros w-full sm:w-auto px-4 py-2 whitespace-nowrap">Limpiar filtros</a>
                         </div>
                     </div>
                 </form>
                 <div class="historial-tabla-scroll" role="region" aria-label="Tabla de historial de paquetes" tabindex="0">
                 <table class="tabla-datos tabla-historial">
-                    <colgroup><col class="col-fecha"><col class="col-casa"><col class="col-residente"><col class="col-mensajeria"><col class="col-guia"><col class="col-fotografia"><col class="col-estado"><col class="col-trazabilidad"><col class="col-acciones"></colgroup>
-                    <thead><tr><th>Fecha y Hora</th><th>Casa</th><th>Destinatario</th><th>Mensajería</th><th>Guía / Tracking</th><th>Fotografía</th><th>Estado</th><th>Trazabilidad de entrega</th><th>Acciones</th></tr></thead>
+                    <colgroup><col class="col-fecha"><col class="col-casa"><col class="col-residente"><col class="col-mensajeria"><col class="col-fotografia"><col class="col-estado"><col class="col-trazabilidad"><col class="col-acciones"></colgroup>
+                    <thead><tr><th>Fecha y Hora</th><th>Casa</th><th>Destinatario</th><th>Mensajería</th><th>Fotografía</th><th>Estado</th><th>Trazabilidad de entrega</th><th>Acciones</th></tr></thead>
                     <tbody>
                         @forelse ($paquetes as $paquete)
                             <tr>
@@ -69,7 +55,6 @@
                                 <td>{{ $paquete->casa?->codigo ?? 'Código de casa pendiente' }}</td>
                                 <td class="texto-largo">{{ $paquete->destinatario ?: ($paquete->residente?->nombre ?? 'Sin destinatario registrado') }}</td>
                                 <td class="texto-largo">{{ $paquete->empresa }}</td>
-                                <td>{{ $paquete->guia ?? 'Sin guía' }}</td>
                                 <td>
                                     @if ($paquete->foto)
                                         <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($paquete->foto) }}" target="_blank" rel="noopener">Ver foto</a>
@@ -107,9 +92,11 @@
                                     <div class="acciones-historial">
                                     @if (auth()->user()->rol === 'vigilante' && $paquete->estado === 'Pendiente')
                                         <a href="{{ route('entrega', $paquete) }}" class="btn-accion-entregar">Marcar como Entregado</a>
-                                        <a href="{{ route('paquetes.edit', $paquete) }}" class="btn-limpiar-filtros">Corregir</a>
                                     @elseif ($paquete->estado === 'Entregado')
                                         <i class="fas fa-check-circle icono-entregado-check"></i>
+                                    @endif
+                                    @if (auth()->user()->rol === 'superadmin' && $paquete->estado === 'Pendiente')
+                                        <a href="{{ route('paquetes.edit', $paquete) }}" class="btn-limpiar-filtros">Corregir</a>
                                     @endif
                                     @if (in_array(auth()->user()->rol, ['admin', 'vigilante', 'superadmin'], true))
                                         <a href="{{ route('paquetes.auditoria', $paquete) }}" class="enlace-auditoria">Ver auditoría</a>
@@ -141,7 +128,7 @@
                             <thead><tr><th>Fecha y hora</th><th>Paquete</th><th>Usuario</th><th>Acción</th><th>Campo</th><th>Valor anterior</th><th>Valor nuevo</th></tr></thead>
                             <tbody>
                                 @forelse ($auditorias as $evento)
-                                    <tr><td>{{ $evento->created_at?->format('d/m/Y H:i:s') }}</td><td>{{ $evento->paquete_id }}</td><td>{{ $evento->usuario?->name ?? 'Usuario no disponible' }}</td><td>{{ $evento->accion }}</td><td>{{ $evento->campo ?? '—' }}</td><td>{{ $evento->valor_anterior ?? '—' }}</td><td>{{ $evento->valor_nuevo ?? '—' }}</td></tr>
+                                    <tr><td>{{ $evento->created_at?->format('d/m/Y H:i') }}</td><td>{{ $evento->paquete_id }}</td><td>{{ $evento->usuario?->name ?? 'Usuario no disponible' }}</td><td>{{ $evento->accion }}</td><td>{{ $evento->campo ?? '—' }}</td><td>{{ \App\Support\FechaHora::valorAuditoriaVista($evento->campo, $evento->valor_anterior) ?? '—' }}</td><td>{{ \App\Support\FechaHora::valorAuditoriaVista($evento->campo, $evento->valor_nuevo) ?? '—' }}</td></tr>
                                 @empty
                                     <tr><td colspan="7">No hay eventos de auditoría registrados.</td></tr>
                                 @endforelse

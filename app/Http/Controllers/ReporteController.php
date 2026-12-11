@@ -34,11 +34,11 @@ class ReporteController extends Controller
         return response()->streamDownload(function () use ($filtros): void {
             $archivo = fopen('php://output', 'w');
             fwrite($archivo, "\xEF\xBB\xBF");
-            fputcsv($archivo, ['Fecha recepción', 'Guía', 'Empresa', 'Destinatario', 'Casa', 'Estado', 'Fecha entrega', 'Recibido por', 'Guarda', 'Tiempo de retiro', 'Días en custodia'], ';');
+            fputcsv($archivo, ['Fecha recepción', 'Empresa', 'Destinatario', 'Casa', 'Estado', 'Fecha entrega', 'Recibido por', 'Guarda', 'Tiempo de retiro', 'Días en custodia'], ';');
 
             $this->consultaFiltrada($filtros)->latest('created_at')->get()->each(function (Paquete $paquete) use ($archivo): void {
                 fputcsv($archivo, [
-                    $paquete->created_at?->format('d/m/Y H:i') ?? '-', $paquete->guia ?? '-', $paquete->empresa ?? '-',
+                    $paquete->created_at?->format('d/m/Y H:i') ?? '-', $paquete->empresa ?? '-',
                     $paquete->destinatario ?: ($paquete->residente?->nombre ?? '-'), $paquete->casa?->codigo ?? '-',
                     $paquete->estado, $paquete->fecha_entrega?->format('d/m/Y H:i') ?? '-', $paquete->recibido_por ?? '-',
                     $paquete->entregadoPor?->name ?? '-', $this->tiempoRetiro($paquete), $this->diasCustodia($paquete),

@@ -30,7 +30,7 @@ Route::middleware(AuthenticateApiToken::class)->group(function (): void {
         Route::post('/paquetes', [PaqueteApiController::class, 'store'])->name('api.paquetes.store');
     });
 
-    Route::middleware('role:vigilante')->group(function (): void {
+    Route::middleware('role:superadmin')->group(function (): void {
         Route::put('/paquetes/{paquete}', [PaqueteApiController::class, 'update'])->name('api.paquetes.update');
         Route::patch('/paquetes/{paquete}', [PaqueteApiController::class, 'update']);
     });

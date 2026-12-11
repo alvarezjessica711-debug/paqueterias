@@ -22,7 +22,7 @@
                         <i class="fas fa-search"></i> Consultar Entregas
                     </a>
                 </li>
-            @elseif (auth()->user()->rol === 'admin')
+            @elseif (in_array(auth()->user()->rol, ['admin', 'superadmin'], true))
                 <li>
                     <a href="{{ route('residentes') }}" class="item-menu {{ request()->routeIs('residentes') ? 'activo' : '' }}">
                         <i class="fas fa-user-friends"></i> Residentes
@@ -46,7 +46,7 @@
                     <i class="fas fa-history"></i> Historial
                 </a>
             </li>
-            @if (auth()->user()->rol === 'admin')
+            @if (in_array(auth()->user()->rol, ['admin', 'superadmin'], true))
                 <li>
                     <a href="{{ route('configuracion') }}" class="item-menu {{ request()->routeIs('configuracion*') ? 'activo' : '' }}">
                         <i class="fas fa-cog"></i> Configuración

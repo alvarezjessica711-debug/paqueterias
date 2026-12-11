@@ -10,6 +10,9 @@ uses(RefreshDatabase::class);
 test('guests are redirected to the login page for protected pages', function () {
     $this->get('/dashboard')
         ->assertRedirect(route('login'));
+
+    $this->get('/')
+        ->assertRedirect(route('login'));
 });
 
 test('users can authenticate with valid credentials', function () {
@@ -75,7 +78,11 @@ test('login sends each role to its panel despite a previously requested protecte
 
     $this->assertAuthenticatedAs($user);
     $this->get(route($destino))->assertOk();
-    $this->get($paginaPrevia)->assertForbidden();
+    if ($paginaPrevia === '/') {
+        $this->get('/')->assertRedirect(route($destino));
+    } else {
+        $this->get($paginaPrevia)->assertForbidden();
+    }
 })->with([
     'admin from root' => ['admin', 'dashboard', '/'],
     'superadmin from root' => ['superadmin', 'dashboard', '/'],

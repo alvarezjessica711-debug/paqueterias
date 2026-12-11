@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Services\WhatsAppDeliveryCodeService;
@@ -13,12 +13,12 @@ uses(RefreshDatabase::class);
 function paqueteConTelefono(string $telefono): Paquete
 {
     $residente = Residente::factory()->create(['telefono' => $telefono]);
-    $casa = Apartamento::query()->where('codigo', 'A1')->firstOrFail();
+    $casa = Casa::query()->where('codigo', 'A1')->firstOrFail();
     $residente->casas()->attach($casa);
 
     return Paquete::query()->create([
         'residente_id' => $residente->id,
-        'apartamento_id' => $casa->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Mensajería de prueba',
         'destinatario' => $residente->nombre,
         'direccion' => $casa->codigo,

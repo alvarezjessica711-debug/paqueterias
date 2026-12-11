@@ -24,10 +24,8 @@
                     <span class="info-valor">{{ $paquete->destinatario ?: ($paquete->residente?->nombre ?? 'Sin destinatario registrado') }}</span>
                     <span class="info-label">Mensajería:</span>
                     <span class="info-valor">{{ $paquete->empresa }}</span>
-                    <span class="info-label">Guía:</span>
-                    <span class="info-valor">{{ $paquete->guia ?: 'Sin guía' }}</span>
                     <span class="info-label">Fecha:</span>
-                    <span class="info-valor">{{ $paquete->created_at->format('d/m/Y - H:i') }}</span>
+                    <span class="info-valor">{{ $paquete->created_at->format('d/m/Y H:i') }}</span>
                 </div>
 
                 @if ($paquete->autorizacionActiva)
@@ -95,7 +93,7 @@
                                 <div class="alerta-error" role="alert">{{ $message }}</div>
                             @enderror
                         </div>
-                        <button type="submit" class="btn-confirmar-verde">Confirmar entrega</button>
+                            <button type="submit" class="btn-confirmar-verde">Confirmar entrega</button>
                     </form>
                 @endif
             </div>

@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Models\User;
@@ -59,17 +59,17 @@ test('only superadmin may create users and other roles cannot assign roles by re
         ->post(route('usuarios.store'), [])->assertForbidden();
 });
 
-test('superadmin creates resident accounts with a valid resident association and reads package audit without write permissions', function () {
+test('superadmin creates resident accounts, reads package audit and updates packages with audit', function () {
     $superadmin = User::factory()->create(['rol' => 'superadmin']);
     $token = superadminToken($superadmin);
     $resident = Residente::factory()->create();
-    $apartment = Apartamento::factory()->create();
-    $resident->apartamentos()->attach($apartment);
+    $apartment = Casa::factory()->create();
+    $resident->casas()->attach($apartment);
     $package = Paquete::query()->create([
         'residente_id' => $resident->id,
-        'apartamento_id' => $apartment->id,
+        'casa_id' => $apartment->id,
         'empresa' => 'Envíos',
-        'guia' => 'SUPER-1',
+        'destinatario' => 'Residente Superadmin',
         'estado' => 'Pendiente',
     ]);
 
@@ -82,9 +82,18 @@ test('superadmin creates resident accounts with a valid resident association and
         'residente_id' => $resident->id,
     ])->assertCreated()->assertJsonPath('data.residente_id', $resident->id);
 
-    $this->withToken($token)->getJson('/api/paquetes')->assertOk()->assertJsonFragment(['guia' => 'SUPER-1']);
+    $this->withToken($token)->getJson('/api/paquetes')->assertOk()->assertJsonFragment(['destinatario' => 'Residente Superadmin']);
     $this->withToken($token)->getJson('/api/paquetes/'.$package->id.'/historial')->assertOk();
-    $this->withToken($token)->patchJson('/api/paquetes/'.$package->id, ['empresa' => 'Cambio'])->assertForbidden();
+    $this->withToken($token)->patchJson('/api/paquetes/'.$package->id, ['empresa' => 'Cambio'])
+        ->assertOk()->assertJsonPath('data.empresa', 'Cambio');
+    $this->assertDatabaseHas('paquete_auditorias', [
+        'paquete_id' => $package->id,
+        'user_id' => $superadmin->id,
+        'campo' => 'empresa',
+        'valor_anterior' => 'Envíos',
+        'valor_nuevo' => 'Cambio',
+    ]);
+    expect($package->auditorias()->where('campo', 'empresa')->firstOrFail()->created_at)->not->toBeNull();
     $this->withToken($token)->postJson('/api/paquetes', [])->assertForbidden();
     $this->withToken($token)->deleteJson('/api/paquetes/'.$package->id)->assertMethodNotAllowed();
     expect($package->fresh())->not->toBeNull();

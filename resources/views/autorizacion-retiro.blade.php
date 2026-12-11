@@ -14,7 +14,6 @@
             <div class="encabezado-seccion"><h2>Autorizar tercero para retiro</h2><p>La autorización aplica únicamente a este paquete pendiente.</p></div>
             <section class="contenedor-formulario">
                 <div class="alerta-exito">
-                    <strong>Guía:</strong> {{ $paquete->guia ?? 'Sin guía' }}<br>
                     <strong>Empresa:</strong> {{ $paquete->empresa }}<br>
                     <strong>Casa:</strong> {{ $paquete->casa?->codigo ?? 'Código de casa pendiente' }}
                 </div>

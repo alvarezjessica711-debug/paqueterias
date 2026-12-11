@@ -3,55 +3,108 @@
 namespace App\Http\Controllers;
 
 use App\Models\AutorizacionRetiro;
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\PaqueteAuditoria;
 use App\Models\Residente;
 use App\Notifications\NuevoPaqueteNotification;
 use App\Services\WhatsAppDeliveryCodeService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
 class PaqueteController extends Controller
 {
+    public function inicio(Request $request): RedirectResponse
+    {
+        $usuario = $request->user();
+
+        if ($usuario === null) {
+            return redirect()->route('login');
+        }
+
+        return match ($usuario->rol) {
+            'vigilante' => redirect()->route('registro-paquetes'),
+            'residente' => redirect()->route('dashboard-residente'),
+            'admin', 'superadmin' => redirect()->route('dashboard'),
+            default => $this->cerrarSesionSinRolValido($request),
+        };
+    }
+
+    private function cerrarSesionSinRolValido(Request $request): RedirectResponse
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login');
+    }
+
     public function create(): View
     {
-        $casasParaFormulario = Apartamento::query()
+        $casasParaFormulario = Casa::query()
             ->where('activo', true)
             ->with(['residentes' => fn ($query) => $query->where('activo', true)->orderBy('nombre')])
             ->orderBy('codigo')
             ->get()
-            ->map(fn (Apartamento $casa) => [
+            ->map(fn (Casa $casa) => [
                 'id' => $casa->id,
                 'codigo' => $casa->codigo,
-                // No existe un marcador de residente principal. Solo una asociación única evita atribuir una identidad por suposición.
                 'destinatario' => $casa->residentes->count() === 1 ? $casa->residentes->first()->nombre : '',
                 'tieneResidenteUnico' => $casa->residentes->count() === 1,
             ])
             ->values();
 
-        return view('index', compact('casasParaFormulario'));
+        $residentesParaFormulario = Casa::query()
+            ->where('activo', true)
+            ->with(['residentes' => fn ($query) => $query->where('activo', true)->orderBy('nombre')])
+            ->orderBy('codigo')
+            ->get()
+            ->flatMap(fn (Casa $casa) => $casa->residentes
+                ->map(fn (Residente $residente) => [
+                    'nombre' => $residente->nombre,
+                    'id' => $residente->id,
+                    'codigo' => $casa->codigo,
+                ])
+                ->values())
+            ->values();
+
+        return view('index', compact('casasParaFormulario', 'residentesParaFormulario'));
+    }
+
+    public function residentesPorCasa(Casa $casa): JsonResponse
+    {
+        $casa->load(['residentes' => fn ($query) => $query->where('activo', true)->orderBy('nombre')]);
+
+        return response()->json(
+            $casa->residentes->map(fn (Residente $residente) => [
+                'id' => $residente->id,
+                'nombre' => $residente->nombre,
+                'codigo' => $casa->codigo,
+            ])->values()->all(),
+        );
     }
 
     public function store(Request $request): RedirectResponse
     {
-        if ($request->exists('casa_id') || $request->exists('apartamento_id')) {
-            $request->merge(['casa_id' => $request->input('casa_id', $request->input('apartamento_id'))]);
+        if (! $request->exists('casa_id') && $request->exists('apartamento_id')) {
+            $request->merge(['casa_id' => $request->input('apartamento_id')]);
         }
         $datos = $request->validate([
-            'casa_id' => ['required', 'exists:apartamentos,id'],
+            'casa_id' => ['required', 'exists:casas,id'],
+            'residente_id' => ['nullable', 'integer', 'exists:residentes,id'],
             'empresa' => ['required', 'string', 'max:255'],
             'destinatario' => ['nullable', 'string', 'max:255'],
-            'guia' => ['nullable', 'string', 'max:100'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
             'detalles' => ['nullable', 'string'],
         ], [], ['casa_id' => 'código de casa']);
 
-        $casa = Apartamento::query()
+        $casa = Casa::query()
             ->where('activo', true)
             ->with(['residentes' => fn ($query) => $query->where('activo', true)->orderBy('nombre')])
             ->find($datos['casa_id']);
@@ -62,17 +115,49 @@ class PaqueteController extends Controller
                 ->withErrors(['casa_id' => 'Selecciona una casa activa registrada.']);
         }
 
-        $residente = $casa->residentes->count() === 1 ? $casa->residentes->first() : null;
+        $residenteSeleccionado = null;
+        if (! empty($datos['residente_id'])) {
+            $residenteSeleccionado = $casa->residentes->firstWhere('id', (int) $datos['residente_id']);
+
+            if ($residenteSeleccionado === null) {
+                return back()->withInput()->withErrors([
+                    'residente_id' => 'El residente seleccionado no está activo o no pertenece a la casa elegida.',
+                ]);
+            }
+        }
+
+        $residenteUnico = $casa->residentes->count() === 1 ? $casa->residentes->first() : null;
         $destinatarioIngresado = trim((string) ($datos['destinatario'] ?? ''));
-        $datos['destinatario'] = $destinatarioIngresado !== '' ? $destinatarioIngresado : $residente?->nombre;
+
+        if ($residenteSeleccionado === null && $destinatarioIngresado !== '') {
+            $coincidencias = $casa->residentes->filter(fn (Residente $persona) => $persona->nombre === $destinatarioIngresado);
+            if ($coincidencias->count() === 1) {
+                $residenteSeleccionado = $coincidencias->first();
+            }
+        }
+
+        if ($residenteSeleccionado === null && $destinatarioIngresado !== '' && $residenteUnico?->nombre === $destinatarioIngresado) {
+            $residenteSeleccionado = $residenteUnico;
+        }
+
+        $residente = $residenteSeleccionado;
+
+        if ($residenteSeleccionado !== null && $destinatarioIngresado !== '' && $destinatarioIngresado !== $residenteSeleccionado->nombre) {
+            return back()->withInput()->withErrors([
+                'destinatario' => 'El destinatario debe coincidir con el residente seleccionado.',
+            ]);
+        }
+
+        $datos['destinatario'] = $residente?->nombre
+            ?? ($destinatarioIngresado !== '' ? $destinatarioIngresado : $residenteUnico?->nombre);
         if (blank($datos['destinatario'])) {
             throw ValidationException::withMessages(['destinatario' => 'Escribe el nombre de la persona que recibirá el paquete.']);
         }
-        $datos['residente_id'] = $residente?->id;
         // La columna se conserva por compatibilidad con registros, búsquedas y reportes existentes.
         $datos['direccion'] = $casa->codigo;
         unset($datos['casa_id']);
-        $datos['apartamento_id'] = $casa->id;
+        $datos['casa_id'] = $casa->id;
+        $datos['residente_id'] = $residente?->id;
 
         if ($request->hasFile('foto')) {
             $datos['foto'] = $request->file('foto')->store('paquetes', 'public');
@@ -122,7 +207,6 @@ class PaqueteController extends Controller
         abort_unless($paquete->estado === 'Pendiente', 409, 'Solo se pueden corregir paquetes pendientes.');
         $data = $request->validate([
             'empresa' => ['required', 'string', 'max:255'],
-            'guia' => ['required', 'string', 'max:100'],
             'destinatario' => ['required', 'string', 'max:255'],
             'detalles' => ['nullable', 'string'],
         ]);
@@ -164,7 +248,9 @@ class PaqueteController extends Controller
         }
 
         $filtros = $request->validate([
+            'casa_id' => ['nullable', 'integer', 'exists:casas,id'],
             'casa' => ['nullable', 'string', 'max:255'],
+            'residente_id' => ['nullable', 'integer', 'exists:residentes,id'],
             'residente' => ['nullable', 'string', 'max:255'],
             'busqueda' => ['nullable', 'string', 'max:255'],
             'estado' => ['nullable', 'in:Todos,Pendiente,Entregado'],
@@ -172,28 +258,35 @@ class PaqueteController extends Controller
             'fecha_desde' => ['nullable', 'date'],
             'fecha_hasta' => ['nullable', 'date', 'after_or_equal:fecha_desde'],
         ]);
-        $casa = $filtros['casa'] ?? null;
 
         $paquetes = Paquete::query()
             ->with(['residente', 'casa', 'entregadoPor', 'autorizacionesRetiro'])
-            ->when($filtros['busqueda'] ?? null, function ($query, $busqueda) {
-                $query->where(function ($subconsulta) use ($busqueda) {
-                    $subconsulta
-                        ->where('guia', 'like', "%{$busqueda}%")
-                        ->orWhere('empresa', 'like', "%{$busqueda}%")
-                        ->orWhere('destinatario', 'like', "%{$busqueda}%")
-                        ->orWhereHas('residente', fn ($residente) => $residente->where('nombre', 'like', "%{$busqueda}%"))
-                        ->orWhereHas('casa', fn ($casaQuery) => $casaQuery->where('codigo', 'like', "%{$busqueda}%"));
-                });
-            })
-            ->when($casa, function ($query, $casa) {
+            ->when($filtros['casa_id'] ?? null, fn ($query, $casaId) => $query->where('casa_id', $casaId))
+            ->when($filtros['casa'] ?? null, function ($query, $casa) {
                 $query->whereHas('casa', fn ($casaQuery) => $casaQuery->where('codigo', 'like', "%{$casa}%"));
             })
-            ->when(
-                ($filtros['estado'] ?? null) && $filtros['estado'] !== 'Todos',
-                fn ($query) => $query->where('estado', $filtros['estado'])
-            )
-            ->when($filtros['residente'] ?? null, fn ($query, $residente) => $query->whereHas('residente', fn ($subconsulta) => $subconsulta->where('nombre', 'like', "%{$residente}%")))
+            ->when($filtros['residente_id'] ?? null, fn ($query, $residenteId) => $query->where('residente_id', $residenteId))
+            ->when($filtros['residente'] ?? null, function ($query, $residente) {
+                $query->where(function ($sub) use ($residente) {
+                    $sub->where('destinatario', 'like', "%{$residente}%")
+                        ->orWhereHas('residente', fn ($q) => $q->where('nombre', 'like', "%{$residente}%"));
+                });
+            })
+            ->when($filtros['busqueda'] ?? null, function ($query, $busqueda) {
+                $termino = trim((string) $busqueda);
+                if ($termino === '') {
+                    return;
+                }
+
+                $query->where(function ($subconsulta) use ($termino) {
+                    $subconsulta
+                        ->where('empresa', 'like', "%{$termino}%")
+                        ->orWhere('destinatario', 'like', "%{$termino}%")
+                        ->orWhereHas('residente', fn ($residente) => $residente->where('nombre', 'like', "%{$termino}%"))
+                        ->orWhereHas('casa', fn ($casaQuery) => $casaQuery->where('codigo', 'like', "%{$termino}%"));
+                });
+            })
+            ->when(($filtros['estado'] ?? 'Todos') !== 'Todos', fn ($query) => $query->where('estado', $filtros['estado']))
             ->when($filtros['fecha_desde'] ?? null, fn ($query, $fecha) => $query->whereDate('created_at', '>=', $fecha))
             ->when($filtros['fecha_hasta'] ?? null, fn ($query, $fecha) => $query->whereDate('created_at', '<=', $fecha))
             ->when($filtros['fecha'] ?? null, fn ($query, $fecha) => $query->whereDate('created_at', $fecha))
@@ -249,27 +342,30 @@ class PaqueteController extends Controller
 
     public function consultar(Request $request): View
     {
-        $busqueda = $request->validate([
-            'busqueda' => ['nullable', 'string', 'max:255'],
-        ]);
-        $termino = trim($busqueda['busqueda'] ?? '');
+        $termino = $request->input('busqueda');
 
         $paquetes = Paquete::query()
-            ->with(['residente', 'casa', 'autorizacionActiva'])
+            ->with(['casa', 'residente', 'entregadoPor'])
             ->where('estado', 'Pendiente')
-            ->when($termino !== '', function ($query) use ($termino): void {
-                $query->where(function ($coincidencias) use ($termino): void {
-                    $coincidencias
-                        ->orWhere('destinatario', 'like', "%{$termino}%")
-                        ->orWhereHas('casa', fn ($casa) => $casa->where('codigo', strtoupper($termino)))
-                        ->orWhereHas('residente', fn ($residente) => $residente->where('nombre', 'like', "%{$termino}%"))
-                        ->orWhere('guia', 'like', "%{$termino}%");
-                });
+            ->when($termino, function ($query, $termino) {
+                $palabras = array_filter(explode(' ', trim($termino)));
+
+                foreach ($palabras as $palabra) {
+                    $query->where(function ($sub) use ($palabra) {
+                        $sub->where('destinatario', 'like', '%' . $palabra . '%')
+                            ->orWhereHas('residente', function ($res) use ($palabra) {
+                                $res->where('nombre', 'like', '%' . $palabra . '%');
+                            })
+                            ->orWhereHas('casa', function ($cas) use ($palabra) {
+                                $cas->where('codigo', 'like', '%' . $palabra . '%');
+                            });
+                    });
+                }
             })
             ->latest()
-            ->get();
+            ->paginate(15);
 
-        return view('consultar', compact('paquetes', 'busqueda'));
+        return view('consultar', ['paquetes' => $paquetes, 'busqueda' => ['busqueda' => $termino]]);
     }
 
     public function validarCodigoEntrega(Request $request, Paquete $paquete): RedirectResponse
@@ -393,9 +489,9 @@ class PaqueteController extends Controller
             $this->registrarAuditoria($paqueteBloqueado, $request->user()->id, 'entregado', [
                 'estado' => ['Pendiente', 'Entregado'],
                 'entregado_por' => [null, $request->user()->id],
-                'fecha_entrega' => [null, $fechaEntrega->toISOString()],
+                'fecha_entrega' => [null, $fechaEntrega->toIso8601String()],
                 'recibido_por' => [null, $recibidoPor],
-                'codigo_entrega_usado_en' => [null, $fechaEntrega->toISOString()],
+                'codigo_entrega_usado_en' => [null, $fechaEntrega->toIso8601String()],
             ]);
 
             return true;

@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Models\User;
@@ -16,17 +16,17 @@ test('registering a package notifies only the user assigned to its resident', fu
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $residente = Residente::factory()->create(['nombre' => 'María Fernanda López']);
     $otroResidente = Residente::factory()->create();
-    $apartamento = Apartamento::factory()->create(['codigo' => 'C10']);
-    $residente->apartamentos()->attach($apartamento);
+    $casa = Casa::factory()->create(['codigo' => 'C10']);
+    $residente->casas()->attach($casa);
     $usuarioResidente = User::factory()->create(['rol' => 'residente', 'residente_id' => $residente->id]);
     $otroUsuario = User::factory()->create(['rol' => 'residente', 'residente_id' => $otroResidente->id]);
 
     $this->actingAs($vigilante)
         ->post(route('paquetes.store'), [
-            'casa_id' => $apartamento->id,
+            'casa_id' => $casa->id,
+            'residente_id' => $residente->id,
             'empresa' => 'Servientrega',
-            'destinatario' => 'Laura',
-            'guia' => 'SER123456',
+            'destinatario' => $residente->nombre,
             'detalles' => 'Caja frágil',
         ])
         ->assertRedirect(route('confirmacion'))
@@ -35,18 +35,18 @@ test('registering a package notifies only the user assigned to its resident', fu
     $paquete = Paquete::query()->sole();
 
     expect($paquete->estado)->toBe('Pendiente')
-        ->and($paquete->guia)->toBe('SER123456');
+        ->and($paquete->destinatario)->toBe($residente->nombre)
+        ->and($paquete->residente_id)->toBe($residente->id);
 
     Notification::assertSentTo(
         $usuarioResidente,
         NuevoPaqueteNotification::class,
-        function (NuevoPaqueteNotification $notification) use ($usuarioResidente): bool {
+        function (NuevoPaqueteNotification $notification) use ($usuarioResidente, $residente): bool {
             $mail = $notification->toMail($usuarioResidente);
 
             return $mail->subject === 'Nuevo paquete recibido - Valle de San Remo'
-                && in_array('Guía: SER123456', $mail->introLines, true)
                 && in_array('Empresa: Servientrega', $mail->introLines, true)
-                && in_array('Destinatario: Laura', $mail->introLines, true)
+                && in_array('Destinatario: '.$residente->nombre, $mail->introLines, true)
                 && in_array('Casa: C10', $mail->introLines, true)
                 && in_array('Estado: Pendiente', $mail->introLines, true)
                 && in_array('Observación: Caja frágil', $mail->introLines, true);
@@ -61,24 +61,23 @@ test('a package is still registered when its resident has no user account', func
 
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $residente = Residente::factory()->create();
-    $apartamento = Apartamento::factory()->create();
-    $residente->apartamentos()->attach($apartamento);
+    $casa = Casa::factory()->create();
+    $residente->casas()->attach($casa);
 
     $this->actingAs($vigilante)
         ->post(route('paquetes.store'), [
-            'casa_id' => $apartamento->id,
+            'casa_id' => $casa->id,
+            'destinatario' => $residente->nombre,
             'empresa' => 'Coordinadora',
-            'guia' => 'COOR-2026-001',
         ])
         ->assertRedirect(route('confirmacion'))
         ->assertSessionHas('notificacion_enviada', false);
 
     $this->assertDatabaseHas('paquetes', [
         'residente_id' => $residente->id,
-        'apartamento_id' => $apartamento->id,
+        'casa_id' => $casa->id,
         'destinatario' => $residente->nombre,
-        'direccion' => $apartamento->codigo,
-        'guia' => 'COOR-2026-001',
+        'direccion' => $casa->codigo,
         'estado' => 'Pendiente',
     ]);
 

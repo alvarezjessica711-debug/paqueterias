@@ -26,6 +26,8 @@ class ConfiguracionController extends Controller
 
     public function actualizarPerfil(Request $request): RedirectResponse
     {
+        abort_if(auth()->user()?->rol === 'admin', 403, 'El administrador solo puede consultar su configuración.');
+
         $datos = $request->validate([
             'nombre' => ['required', 'string', 'max:255'],
             'turno' => ['required', 'string', 'max:255'],
@@ -42,6 +44,8 @@ class ConfiguracionController extends Controller
 
     public function actualizarMensaje(Request $request): RedirectResponse
     {
+        abort_if(auth()->user()?->rol !== 'superadmin', 403, 'Solo el superadministrador puede actualizar mensajes automáticos.');
+
         $datos = $request->validate([
             'plantilla' => ['required', 'string'],
             'activar_wpp' => ['nullable', 'accepted'],
@@ -57,6 +61,8 @@ class ConfiguracionController extends Controller
 
     public function actualizarPassword(Request $request): RedirectResponse
     {
+        abort_if(auth()->user()?->rol === 'admin', 403, 'El administrador no puede cambiar la contraseña desde este módulo.');
+
         $datos = $request->validate([
             'password_actual' => ['required', 'string'],
             'password_nueva' => ['required', 'string', 'min:8', 'confirmed'],

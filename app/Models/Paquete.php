@@ -12,12 +12,11 @@ class Paquete extends Model
 {
     protected $fillable = [
         'residente_id',
-        'apartamento_id',
+        'casa_id',
         'entregado_por',
         'empresa',
         'destinatario',
         'direccion',
-        'guia',
         'foto',
         'detalles',
         'estado',
@@ -53,14 +52,25 @@ class Paquete extends Model
         return $this->belongsTo(Residente::class);
     }
 
+    public function casa(): BelongsTo
+    {
+        return $this->belongsTo(Casa::class, 'casa_id');
+    }
+
+    /** @deprecated Use casa(). Kept for clients that still use the former domain name. */
     public function apartamento(): BelongsTo
     {
         return $this->casa();
     }
 
-    public function casa(): BelongsTo
+    public function setApartamentoIdAttribute(mixed $value): void
     {
-        return $this->belongsTo(Apartamento::class, 'apartamento_id');
+        $this->attributes['casa_id'] = $value;
+    }
+
+    public function getApartamentoIdAttribute(): mixed
+    {
+        return $this->attributes['casa_id'] ?? null;
     }
 
     public function entregadoPor(): BelongsTo

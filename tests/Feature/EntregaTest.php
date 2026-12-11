@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Models\User;
@@ -12,16 +12,15 @@ uses(RefreshDatabase::class);
 function paquetePendienteParaCodigo(): Paquete
 {
     $residente = Residente::factory()->create(['nombre' => 'Laura Destinataria']);
-    $casa = Apartamento::query()->where('codigo', 'B5')->firstOrFail();
+    $casa = Casa::query()->where('codigo', 'B5')->firstOrFail();
     $residente->casas()->attach($casa);
 
     return Paquete::query()->create([
         'residente_id' => $residente->id,
-        'apartamento_id' => $casa->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Servientrega',
         'destinatario' => 'Laura Destinataria',
         'direccion' => 'B5',
-        'guia' => 'CODE-'.uniqid(),
         'estado' => 'Pendiente',
     ]);
 }
@@ -31,15 +30,14 @@ test('registering packages generates and associates distinct random delivery cod
     config(['services.whatsapp.access_token' => null, 'services.whatsapp.phone_number_id' => null]);
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $residente = Residente::factory()->create(['nombre' => 'Laura Destinataria']);
-    $casa = Apartamento::query()->where('codigo', 'B5')->firstOrFail();
+    $casa = Casa::query()->where('codigo', 'B5')->firstOrFail();
     $residente->casas()->attach($casa);
 
-    foreach (['GUIA-1', 'GUIA-2'] as $guia) {
+    foreach (['Paquete A', 'Paquete B'] as $destinatario) {
         $this->actingAs($vigilante)->post(route('paquetes.store'), [
             'casa_id' => $casa->id,
             'empresa' => 'Servientrega',
-            'destinatario' => 'Laura Destinataria',
-            'guia' => $guia,
+            'destinatario' => $destinatario,
         ])->assertRedirect(route('confirmacion'))->assertSessionHas('whatsapp_estado', 'not_configured');
     }
 

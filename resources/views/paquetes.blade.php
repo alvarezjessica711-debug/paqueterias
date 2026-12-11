@@ -106,7 +106,7 @@
             <tbody>
                 @forelse ($paquetes as $paquete)
                     <tr>
-                        <td>{{ $paquete->created_at->format('d/m/Y') }}</td>
+                        <td>{{ $paquete->created_at->format('d/m/Y H:i') }}</td>
                         <td>{{ $paquete->casa?->codigo ?? 'Código de casa pendiente' }}</td>
                         <td>{{ $paquete->destinatario ?: ($paquete->residente?->nombre ?? 'Sin destinatario registrado') }}</td>
                         <td>{{ $paquete->empresa }}</td>

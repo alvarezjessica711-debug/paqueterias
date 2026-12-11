@@ -18,13 +18,12 @@ abstract class ApiController extends Controller
             'empresa' => $paquete->empresa,
             'destinatario' => $paquete->destinatario ?? $paquete->residente?->nombre,
             'direccion' => $paquete->direccion ?? $paquete->casa?->codigo,
-            'guia' => $paquete->guia,
             'detalles' => $paquete->detalles,
             'foto' => $paquete->foto,
             'residente' => $paquete->residente ? ['id' => $paquete->residente->id, 'nombre' => $paquete->residente->nombre] : null,
             'casa' => $paquete->casa ? ['id' => $paquete->casa->id, 'codigo' => $paquete->casa->codigo] : null,
             'entrega' => $paquete->estado === 'Entregado' ? [
-                'fecha' => $paquete->fecha_entrega?->toISOString(),
+                'fecha' => $paquete->fecha_entrega?->toIso8601String(),
                 'recibido_por' => $paquete->recibido_por,
                 'vigilante' => $paquete->entregadoPor?->name,
             ] : null,
@@ -32,7 +31,7 @@ abstract class ApiController extends Controller
                 'nombre_autorizado' => $paquete->autorizacionActiva->nombre_autorizado,
                 'relacion' => $paquete->autorizacionActiva->relacion,
             ] : null,
-            'creado_en' => $paquete->created_at?->toISOString(),
+            'creado_en' => $paquete->created_at?->toIso8601String(),
         ];
     }
 

@@ -2,31 +2,13 @@
 
 namespace App\Models;
 
-use Database\Factories\ApartamentoFactory;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Database\Factories\CasaFactory;
 
-class Apartamento extends Model
+/** @deprecated Use Casa. This alias keeps existing integrations working during the transition. */
+class Apartamento extends Casa
 {
-    /** @use HasFactory<ApartamentoFactory> */
-    use HasFactory;
-
-    protected $attributes = ['activo' => true];
-
-    protected $fillable = [
-        'codigo',
-        'activo',
-    ];
-
-    public function residentes(): BelongsToMany
+    protected static function newFactory(): CasaFactory
     {
-        return $this->belongsToMany(Residente::class, 'apartamento_residente', 'apartamento_id', 'residente_id');
-    }
-
-    public function paquetes(): HasMany
-    {
-        return $this->hasMany(Paquete::class, 'apartamento_id');
+        return CasaFactory::new();
     }
 }

@@ -38,7 +38,6 @@ class NuevoPaqueteNotification extends Notification
             ->subject('Nuevo paquete recibido - Valle de San Remo')
             ->greeting("Hola {$nombreResidente}.")
             ->line('Has recibido un nuevo paquete en la portería del Conjunto Valle de San Remo.')
-            ->line("Guía: {$this->paquete->guia}")
             ->line("Empresa: {$this->paquete->empresa}")
             ->line("Destinatario: {$this->paquete->destinatario}")
             ->line('Casa: '.($casa?->codigo ?? 'Sin casa asignada'))

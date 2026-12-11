@@ -14,7 +14,7 @@ class DemoUserSeeder extends Seeder
      */
     public function run(): void
     {
-        $maria = Residente::query()->where('nombre', 'María Fernanda López')->first();
+        $maria = Residente::query()->where('nombre', 'Mariana López Ramírez')->first();
 
         User::query()->updateOrCreate(
             ['email' => 'juan.piedradita@valledesanremo.test'],
@@ -29,7 +29,27 @@ class DemoUserSeeder extends Seeder
         User::query()->updateOrCreate(
             ['email' => 'vigilante@valledesanremo.test'],
             [
-                'name' => 'Vigilante Valle de San Remo',
+                'name' => 'Evelin Arias',
+                'password' => Hash::make('ValleSanRemo2026!'),
+                'rol' => 'vigilante',
+                'residente_id' => null,
+            ],
+        );
+
+        User::query()->updateOrCreate(
+            ['email' => 'test@example.com'],
+            [
+                'name' => 'Carlos Andrés Ramírez',
+                'password' => Hash::make('ValleSanRemo2026!'),
+                'rol' => 'vigilante',
+                'residente_id' => null,
+            ],
+        );
+
+        User::query()->updateOrCreate(
+            ['email' => 'vigilante.prueba@example.test'],
+            [
+                'name' => 'Andrés Felipe Torres',
                 'password' => Hash::make('ValleSanRemo2026!'),
                 'rol' => 'vigilante',
                 'residente_id' => null,
@@ -40,7 +60,7 @@ class DemoUserSeeder extends Seeder
             User::query()->updateOrCreate(
                 ['email' => 'maria.lopez@valledesanremo.test'],
                 [
-                    'name' => 'María Fernanda López',
+                    'name' => $maria->nombre,
                     'password' => Hash::make('ValleSanRemo2026!'),
                     'rol' => 'residente',
                     'residente_id' => $maria->id,

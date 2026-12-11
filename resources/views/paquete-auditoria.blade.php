@@ -16,7 +16,7 @@
                     <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Campo</th><th>Valor anterior</th><th>Valor nuevo</th></tr></thead>
                     <tbody>
                         @forelse ($auditorias as $evento)
-                            <tr><td>{{ $evento->created_at?->format('d/m/Y H:i:s') }}</td><td>{{ $evento->usuario?->name ?? 'Usuario no disponible' }}</td><td>{{ $evento->accion }}</td><td>{{ $evento->campo ?? '—' }}</td><td>{{ $evento->valor_anterior ?? '—' }}</td><td>{{ $evento->valor_nuevo ?? '—' }}</td></tr>
+                            <tr><td>{{ $evento->created_at?->format('d/m/Y H:i') }}</td><td>{{ $evento->usuario?->name ?? 'Usuario no disponible' }}</td><td>{{ $evento->accion }}</td><td>{{ $evento->campo ?? '—' }}</td><td>{{ \App\Support\FechaHora::valorAuditoriaVista($evento->campo, $evento->valor_anterior) ?? '—' }}</td><td>{{ \App\Support\FechaHora::valorAuditoriaVista($evento->campo, $evento->valor_nuevo) ?? '—' }}</td></tr>
                         @empty
                             <tr><td colspan="6">No hay auditoría previa para este paquete.</td></tr>
                         @endforelse

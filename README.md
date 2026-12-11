@@ -1,117 +1,66 @@
 # Valle de San Remo
 
-Sistema web para gestionar los paquetes que llegan al conjunto residencial Valle de San Remo.
+Sistema web para la gestión de paquetería del conjunto residencial Valle de San Remo.
 
 ## Descripción del proyecto
 
-El proyecto permite registrar la correspondencia recibida en portería, consultar su estado y conservar la trazabilidad de las entregas. Se presenta como parte de la evidencia académica **GA7-220501096-AA4-EV03: Componente front-end del proyecto formativo y proyectos de clase**.
+El proyecto corresponde a una aplicación Laravel para la gestión de paquetes del conjunto residencial. La documentación del repositorio conserva la estructura académica y la correspondencia original del documento del proyecto, sin reemplazar ni reinterpretar los nombres, roles ni funcionalidad de la tabla oficial del PDF.
 
-La aplicación principal utiliza **Laravel Blade**. Incluye una demostración independiente de conceptos básicos de React; no todo el sistema está desarrollado en React.
+La solución implementada utiliza Laravel y SQLite en el entorno local. La documentación académica se presenta por separado de la implementación verificada del código actual, sin modificar el código fuente ni la base de datos.
 
-## Funciones principales
+## 1. Documentación académica original
 
-- Inicio y cierre de sesión con control de acceso por rol y estado de la cuenta.
-- Registro de paquetes, guía, empresa de mensajería y fotografía opcional.
-- Consulta e historial con filtros.
-- Entrega de paquetes con firma y registro de quien recibe y del vigilante responsable.
-- Autorizaciones de retiro por terceros.
-- Gestión de residentes, vigilantes y casas.
-- Reportes y exportación CSV.
-- Notificación de nuevos paquetes al usuario asociado al residente.
+### 1.1 Requisitos funcionales originales
 
-En la configuración de demostración, el correo usa el transporte `log`: los mensajes quedan registrados en `storage/logs/laravel.log`, sin enviarse a una bandeja real. No hay integración de envío por WhatsApp.
+| Código | Nombre original | Funcionalidad original |
+|---|---|---|
+| RF-01 | Registrar paquetes | Registro de paquetes |
+| RF-02 | Consultar y visualizar paquetes | Consulta y visualización de paquetes |
+| RF-03 | Actualizar información y consultar historial | Actualización de información y revisión del historial |
+| RF-04 | Registrar la entrega mediante código único | Confirmación de entrega por código único |
+| RF-05 | Visualizar el listado de paquetes | Consulta del listado de paquetes |
+| RF-06 | Administrar usuarios y roles | Administración de usuarios y roles |
 
-## Roles actuales
+### 1.2 Historias de usuario originales
 
-- **Administrador:** gestiona residentes, vigilantes y casas; consulta historial, reportes y configuración.
-- **Vigilante:** registra paquetes, consulta pendientes y confirma entregas.
-- **Residente:** consulta sus paquetes e historial y autoriza a terceros para retirarlos.
+| Código | Rol | Historia de usuario original |
+|---|---|---|
+| HU-01 | Vigilante | Registrar paquetes |
+| HU-02 | Vigilante | Consultar listado de paquetes |
+| HU-03 | Vigilante | Confirmar entrega mediante código único |
+| HU-04 | Superadministrador | Modificar información de paquetes |
+| HU-05 | Usuario autorizado | Consultar historial de modificaciones |
+| HU-06 | Superadministrador | Crear y administrar usuarios y roles |
+| HU-07 | Administrador | Consultar paquetes e información autorizada |
+| HU-08 | Residente | Consultar sus paquetes |
+| HU-09 | Residente | Registrar autorización para retirar paquetes |
+| HU-10 | Vigilante | Consultar datos de la persona autorizada |
 
-## Tecnologías utilizadas
+### 1.3 Casos de uso originales
 
-Laravel, PHP, SQLite, HTML, CSS y JavaScript. React se utiliza para la demostración front-end, con Vite para compilar los recursos.
+Se conservan exactamente los seis casos de uso del documento académico original:
 
-## Base de datos
+| Código | Nombre original | Descripción funcional original |
+|---|---|---|
+| CU-GP-001 | Registrar paquetes | Registrar paquetes |
+| CU-GP-002 | Consultar y visualizar paquetes | Consultar y visualizar paquetes |
+| CU-GP-003 | Actualizar información y consultar historial de modificaciones | Actualizar información y consultar historial de modificaciones |
+| CU-GP-004 | Registrar la entrega mediante código único | Registrar la entrega mediante código único |
+| CU-GP-005 | Visualizar el listado de paquetes | Visualizar el listado de paquetes |
+| CU-GP-006 | Administrar usuarios y roles | Administrar usuarios y roles |
 
-Actualmente se utiliza **SQLite**, con el archivo local `database/database.sqlite`. Las migraciones describen su estructura. La base de trabajo y sus datos no se incluyen en el repositorio.
+## 2. Implementación verificada en Laravel
 
-## Instalación básica
+Esta sección describe solo lo que puede verificarse directamente en el código actual del repositorio y no reemplaza la documentación académica original.
 
-Requisitos: PHP compatible con `composer.json`, Composer y Node.js con npm compatible con las dependencias del proyecto. PHP debe disponer de SQLite y GD para la base de datos y las firmas.
+- En `routes/web.php` se definen grupos por rol mediante `Route::middleware('role:...')`.
+- En `app/Http/Middleware/EnsureUserHasRole.php` se valida que el usuario autenticado esté dentro de los roles permitidos antes de continuar.
+- En `app/Http/Controllers/PaqueteController.php` existen las operaciones de registro, edición, consulta, historial y entrega con código único.
+- En `app/Http/Controllers/ConfiguracionController.php` se bloquea el acceso de administrador a la actualización de perfil y contraseña, y solo el superadministrador puede actualizar mensajes automáticos.
+- En `app/Http/Controllers/PaqueteController.php` se registra auditoría de cambios con `registrarAuditoria()` y se almacenan valores anteriores y nuevos.
 
-Para una **instalación nueva**, clona el repositorio e instala las dependencias:
+## 3. Observaciones para revisión
 
-```sh
-git clone https://github.com/alvarezjessica711-debug/paqueterias.git
-cd paqueterias
-composer install
-npm ci
-```
-
-Copia `.env.example` como `.env` únicamente si todavía no existe. En una instalación nueva, genera la clave:
-
-```sh
-php artisan key:generate
-```
-
-Crea un archivo vacío `database/database.sqlite` solo si no existe y ejecuta:
-
-```sh
-php artisan migrate
-php artisan storage:link
-npm run build
-```
-
-Si ya tienes una instalación, conserva su `.env`, su clave y su base de datos. No reemplaces esos archivos para seguir estas instrucciones.
-
-Las cuentas y los datos de demostración se preparan por separado. El seeder general no reproduce por sí solo todos los datos de la demostración; el seeder específico de María requiere que su cuenta, casa y vigilante ya existan. No es necesario ejecutar seeders para compilar los recursos.
-
-## Cómo ejecutar Laravel
-
-```sh
-php artisan serve
-```
-
-Abre la dirección indicada en la terminal y entra en `/login`. Utiliza una cuenta proporcionada por el responsable del proyecto.
-
-## Cómo ejecutar Vite
-
-En otra terminal, durante el desarrollo:
-
-```sh
-npm run dev
-```
-
-Para generar los archivos compilados:
-
-```sh
-npm run build
-```
-
-## Cómo ejecutar pruebas
-
-```sh
-php artisan test
-```
-
-La configuración de pruebas usa SQLite en memoria y no necesita borrar la base de trabajo.
-
-## Demostración React
-
-Con Laravel en ejecución y los recursos compilados o Vite activo, visita `/demo-react`.
-
-El componente muestra un contador mediante `useState`. Los botones usan `onClick` para aumentar el contador o reiniciarlo y `createRoot` monta el componente. Es una actividad académica: no crea paquetes ni modifica la base de datos.
-
-Archivos principales:
-
-- `resources/js/react-demo.jsx`
-- `resources/js/react-demo.css`
-- `resources/views/demo-react.blade.php`
-
-## Repositorio
-
-[GitHub — paqueterias](https://github.com/alvarezjessica711-debug/paqueterias)
-
-## Autor / integrantes
-
-- Yesica Alvarez
+- La correspondencia académica se conserva exactamente con los códigos y nombres indicados por la tabla original entregada por el docente.
+- Si el PDF presenta contradicciones entre actores, permisos o descripciones, se mantienen como observación para revisión y no se resuelven inventando una nueva versión de la documentación.
+- Esta documentación no modifica código fuente, rutas, controladores, modelos, migraciones ni base de datos.

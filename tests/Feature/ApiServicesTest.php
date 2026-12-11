@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Models\User;
@@ -19,12 +19,12 @@ function apiToken(User $user): string
     return $token;
 }
 
-function apiResidenteConApartamento(array $residentAttributes = []): array
+function apiResidenteConCasa(array $residentAttributes = []): array
 {
     static $apartmentNumber = 0;
     $apartmentNumber++;
     $resident = Residente::query()->create(['nombre' => 'Residente API', ...$residentAttributes]);
-    $apartment = Apartamento::query()->create(['codigo' => 'F'.(100 + $apartmentNumber)]);
+    $apartment = Casa::query()->create(['codigo' => 'F'.(100 + $apartmentNumber)]);
     $resident->casas()->attach($apartment);
     return [$resident, $apartment];
 }
@@ -70,13 +70,13 @@ test('API requires a token, enforces roles and revokes tokens on logout', functi
 });
 
 test('residents only see their packages and cannot read another residents package', function () {
-    [$ownResident, $ownApartment] = apiResidenteConApartamento();
-    [$otherResident, $otherApartment] = apiResidenteConApartamento(['nombre' => 'Otro Residente']);
-    $ownPackage = Paquete::query()->create(['residente_id' => $ownResident->id, 'apartamento_id' => $ownApartment->id, 'empresa' => 'Envio', 'guia' => 'OWN-1', 'estado' => 'Pendiente']);
-    $otherPackage = Paquete::query()->create(['residente_id' => $otherResident->id, 'apartamento_id' => $otherApartment->id, 'empresa' => 'Envio', 'guia' => 'OTHER-1', 'estado' => 'Pendiente']);
+    [$ownResident, $ownApartment] = apiResidenteConCasa();
+    [$otherResident, $otherApartment] = apiResidenteConCasa(['nombre' => 'Otro Residente']);
+    $ownPackage = Paquete::query()->create(['residente_id' => $ownResident->id, 'casa_id' => $ownApartment->id, 'empresa' => 'Envio', 'destinatario' => 'Paquete propio', 'estado' => 'Pendiente']);
+    $otherPackage = Paquete::query()->create(['residente_id' => $otherResident->id, 'casa_id' => $otherApartment->id, 'empresa' => 'Envio', 'destinatario' => 'Paquete ajeno', 'estado' => 'Pendiente']);
     $user = User::factory()->create(['rol' => 'residente', 'residente_id' => $ownResident->id]);
 
-    $this->withToken(apiToken($user))->getJson('/api/paquetes')->assertOk()->assertJsonFragment(['guia' => 'OWN-1'])->assertJsonMissing(['guia' => 'OTHER-1']);
+    $this->withToken(apiToken($user))->getJson('/api/paquetes')->assertOk()->assertJsonFragment(['destinatario' => 'Paquete propio'])->assertJsonMissing(['destinatario' => 'Paquete ajeno']);
     $this->withToken(apiToken($user))->getJson('/api/paquetes/'.$otherPackage->id)->assertForbidden();
     $this->withToken(apiToken($user))->getJson('/api/paquetes/'.$ownPackage->id)->assertOk()->assertJsonMissingPath('data.codigo_entrega');
     $this->withToken(apiToken($user))->getJson('/api/paquetes/'.$otherPackage->id.'/historial')->assertForbidden();
@@ -84,19 +84,19 @@ test('residents only see their packages and cannot read another residents packag
 });
 
 test('package list filters and pagination are validated and bounded', function () {
-    [$resident, $apartment] = apiResidenteConApartamento();
-    Paquete::query()->create(['residente_id' => $resident->id, 'apartamento_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'PEND-1', 'estado' => 'Pendiente']);
-    Paquete::query()->create(['residente_id' => $resident->id, 'apartamento_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'DONE-1', 'estado' => 'Entregado']);
+    [$resident, $apartment] = apiResidenteConCasa();
+    Paquete::query()->create(['residente_id' => $resident->id, 'casa_id' => $apartment->id, 'empresa' => 'Envio', 'destinatario' => 'Pendiente Uno', 'estado' => 'Pendiente']);
+    Paquete::query()->create(['residente_id' => $resident->id, 'casa_id' => $apartment->id, 'empresa' => 'Envio', 'destinatario' => 'Entregado Uno', 'estado' => 'Entregado']);
     $admin = User::factory()->create(['rol' => 'admin']);
     $token = apiToken($admin);
 
-    $this->withToken($token)->getJson('/api/paquetes?estado=Pendiente&per_page=1')->assertOk()->assertJsonPath('total', 1)->assertJsonFragment(['guia' => 'PEND-1']);
+    $this->withToken($token)->getJson('/api/paquetes?estado=Pendiente&per_page=1')->assertOk()->assertJsonPath('total', 1)->assertJsonFragment(['destinatario' => 'Pendiente Uno']);
     $this->withToken($token)->getJson('/api/paquetes?estado=Inventado')->assertUnprocessable();
     $this->withToken($token)->getJson('/api/paquetes?per_page=101')->assertUnprocessable();
 });
 
 test('resident lookup is role protected and exposes only necessary fields', function () {
-    [$resident] = apiResidenteConApartamento(['telefono' => '5551234', 'correo' => 'private@example.test']);
+    [$resident] = apiResidenteConCasa(['telefono' => '5551234', 'correo' => 'private@example.test']);
     $guard = User::factory()->create(['rol' => 'vigilante']);
     $this->withToken(apiToken($guard))->getJson('/api/residentes?busqueda=Residente')->assertOk()
         ->assertJsonFragment(['nombre' => 'Residente API'])->assertJsonFragment(['codigo' => 'F104'])->assertJsonMissing(['telefono' => '5551234'])->assertJsonMissing(['correo' => 'private@example.test']);
@@ -107,41 +107,48 @@ test('resident lookup is role protected and exposes only necessary fields', func
 
 test('vigilante can register a package and invalid resident house relation is rejected', function () {
     Notification::fake();
-    [$resident, $apartment] = apiResidenteConApartamento();
-    [$otherResident, $otherApartment] = apiResidenteConApartamento(['nombre' => 'Otro Residente']);
+    [$resident, $apartment] = apiResidenteConCasa();
+    [$otherResident, $otherApartment] = apiResidenteConCasa(['nombre' => 'Otro Residente']);
     $guard = User::factory()->create(['rol' => 'vigilante']);
     $token = apiToken($guard);
 
     $this->withToken($token)->postJson('/api/paquetes', [
         'residente_id' => $resident->id, 'casa_id' => $apartment->id,
-        'empresa' => 'Mensajería', 'guia' => 'API-GUIA-1', 'destinatario' => 'Ana Pérez', 'direccion' => 'F105',
+        'empresa' => 'Mensajería', 'destinatario' => 'Ana Pérez', 'direccion' => 'F105',
     ])->assertCreated()->assertJsonPath('data.estado', 'Pendiente')->assertJsonPath('data.destinatario', 'Ana Pérez')->assertJsonPath('data.direccion', 'F105')->assertJsonPath('data.casa.codigo', 'F105')->assertJsonMissingPath('data.codigo_entrega');
 
     $this->withToken($token)->postJson('/api/paquetes', [
         'residente_id' => $resident->id, 'casa_id' => $otherApartment->id,
-        'empresa' => 'Mensajería', 'guia' => 'API-GUIA-2', 'destinatario' => 'Ana', 'direccion' => 'F105',
+        'empresa' => 'Mensajería', 'destinatario' => 'Ana', 'direccion' => 'F105',
     ])->assertUnprocessable();
     $this->withToken($token)->postJson('/api/paquetes', [])->assertUnprocessable();
 
-    $valid = ['residente_id' => $resident->id, 'casa_id' => $apartment->id, 'empresa' => 'Mensajería', 'guia' => 'API-GUIA-3', 'destinatario' => 'Ana', 'direccion' => 'F105'];
+    $valid = ['residente_id' => $resident->id, 'casa_id' => $apartment->id, 'empresa' => 'Mensajería', 'destinatario' => 'Ana', 'direccion' => 'F105'];
     $this->withToken($token)->postJson('/api/paquetes', [...$valid, 'destinatario' => ''])->assertUnprocessable()->assertJsonValidationErrors('destinatario');
     $this->withToken($token)->postJson('/api/paquetes', [...$valid, 'destinatario' => str_repeat('x', 256)])->assertUnprocessable()->assertJsonValidationErrors('destinatario');
     $this->withToken($token)->postJson('/api/paquetes', [...$valid, 'direccion' => ''])->assertCreated()->assertJsonPath('data.direccion', 'F105');
 });
 
-test('vigilante can update pending packages with validation, history and not found responses', function () {
-    [$resident, $apartment] = apiResidenteConApartamento();
-    $package = Paquete::query()->create(['residente_id' => $resident->id, 'apartamento_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'UPDATE-1', 'estado' => 'Pendiente']);
-    $guard = User::factory()->create(['rol' => 'vigilante']);
-    $token = apiToken($guard);
+test('superadmin can update pending packages with validation and complete audit history', function () {
+    [$resident, $apartment] = apiResidenteConCasa();
+    $package = Paquete::query()->create(['residente_id' => $resident->id, 'casa_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'UPDATE-1', 'estado' => 'Pendiente']);
+    $superadmin = User::factory()->create(['rol' => 'superadmin', 'name' => 'API Superadmin']);
+    $token = apiToken($superadmin);
     $this->withToken($token)->patchJson('/api/paquetes/'.$package->id, ['destinatario' => 'Ana'])
         ->assertOk()->assertJsonPath('data.destinatario', 'Ana')->assertJsonPath('data.casa.codigo', $apartment->codigo);
-    $this->assertDatabaseHas('paquete_auditorias', ['paquete_id' => $package->id, 'user_id' => $guard->id, 'campo' => 'destinatario', 'valor_anterior' => null, 'valor_nuevo' => 'Ana']);
+    $this->assertDatabaseHas('paquete_auditorias', ['paquete_id' => $package->id, 'user_id' => $superadmin->id, 'campo' => 'destinatario', 'valor_anterior' => null, 'valor_nuevo' => 'Ana']);
     $firstAudit = $package->auditorias()->where('campo', 'destinatario')->firstOrFail();
     expect($firstAudit->created_at)->not->toBeNull();
     $this->withToken($token)->patchJson('/api/paquetes/'.$package->id, ['destinatario' => 'María'])->assertOk();
-    $this->assertDatabaseHas('paquete_auditorias', ['paquete_id' => $package->id, 'user_id' => $guard->id, 'campo' => 'destinatario', 'valor_anterior' => 'Ana', 'valor_nuevo' => 'María']);
+    $this->assertDatabaseHas('paquete_auditorias', ['paquete_id' => $package->id, 'user_id' => $superadmin->id, 'campo' => 'destinatario', 'valor_anterior' => 'Ana', 'valor_nuevo' => 'María']);
     expect($package->auditorias()->where('campo', 'destinatario')->count())->toBe(2);
+    $this->withToken($token)->getJson('/api/paquetes/'.$package->id.'/historial')
+        ->assertOk()
+        ->assertJsonPath('data.0.usuario', 'API Superadmin')
+        ->assertJsonPath('data.0.campo', 'destinatario')
+        ->assertJsonPath('data.0.valor_anterior', 'Ana')
+        ->assertJsonPath('data.0.valor_nuevo', 'María')
+        ->assertJsonStructure(['data' => [['fecha']]]);
     $this->withToken($token)->patchJson('/api/paquetes/'.$package->id, ['destinatario' => str_repeat('x', 256)])->assertUnprocessable()->assertJsonValidationErrors('destinatario');
     $this->withToken($token)->patchJson('/api/paquetes/'.$package->id, ['direccion' => ''])->assertUnprocessable()->assertJsonValidationErrors('direccion');
     $this->withToken($token)->patchJson('/api/paquetes/'.$package->id, ['estado' => 'Entregado'])->assertUnprocessable()->assertJsonValidationErrors('estado');
@@ -151,24 +158,40 @@ test('vigilante can update pending packages with validation, history and not fou
     expect(Paquete::query()->find($package->id))->not->toBeNull();
 });
 
+test('only superadmin can update packages through API put and patch routes', function () {
+    [$resident, $apartment] = apiResidenteConCasa();
+    $package = Paquete::query()->create(['residente_id' => $resident->id, 'casa_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'ROLE-UPDATE-1', 'estado' => 'Pendiente']);
+
+    foreach (['vigilante', 'admin', 'residente'] as $role) {
+        $user = User::factory()->create(['rol' => $role, 'residente_id' => $role === 'residente' ? $resident->id : null]);
+        $token = apiToken($user);
+        $this->withToken($token)->putJson('/api/paquetes/'.$package->id, ['empresa' => 'No autorizado'])->assertForbidden();
+        $this->withToken($token)->patchJson('/api/paquetes/'.$package->id, ['empresa' => 'No autorizado'])->assertForbidden();
+    }
+
+    expect($package->fresh()->empresa)->toBe('Envio');
+});
+
 test('residents and administrators cannot update, deliver or delete packages', function () {
-    [$resident, $apartment] = apiResidenteConApartamento();
-    $package = Paquete::query()->create(['residente_id' => $resident->id, 'apartamento_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'PERM-1', 'estado' => 'Pendiente']);
+    [$resident, $apartment] = apiResidenteConCasa();
+    $package = Paquete::query()->create(['residente_id' => $resident->id, 'casa_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'PERM-1', 'estado' => 'Pendiente']);
     $residentUser = User::factory()->create(['rol' => 'residente', 'residente_id' => $resident->id]);
     $this->withToken(apiToken($residentUser))->patchJson('/api/paquetes/'.$package->id, ['destinatario' => 'Ana'])->assertForbidden();
+    $this->withToken(apiToken($residentUser))->putJson('/api/paquetes/'.$package->id, ['destinatario' => 'Ana'])->assertForbidden();
     $this->withToken(apiToken($residentUser))->deleteJson('/api/paquetes/'.$package->id)->assertMethodNotAllowed();
     $admin = User::factory()->create(['rol' => 'admin']);
     $adminToken = apiToken($admin);
     $this->withToken($adminToken)->getJson('/api/paquetes')->assertOk();
     $this->withToken($adminToken)->putJson('/api/paquetes/'.$package->id, ['destinatario' => 'Admin'])->assertForbidden();
+    $this->withToken($adminToken)->patchJson('/api/paquetes/'.$package->id, ['destinatario' => 'Admin'])->assertForbidden();
     $this->withToken($adminToken)->postJson('/api/paquetes/'.$package->id.'/entrega', [])->assertForbidden();
     $this->withToken($adminToken)->deleteJson('/api/paquetes/'.$package->id)->assertMethodNotAllowed();
     $this->withToken($adminToken)->getJson('/api/paquetes/'.$package->id.'/historial')->assertOk();
 });
 
 test('vigilante delivery requires its own valid single-use code and records traceability', function () {
-    [$resident, $apartment] = apiResidenteConApartamento();
-    $package = Paquete::query()->create(['residente_id' => $resident->id, 'apartamento_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'DELIVER-1', 'estado' => 'Pendiente', 'destinatario' => $resident->nombre]);
+    [$resident, $apartment] = apiResidenteConCasa();
+    $package = Paquete::query()->create(['residente_id' => $resident->id, 'casa_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'DELIVER-1', 'estado' => 'Pendiente', 'destinatario' => $resident->nombre]);
     $guard = User::factory()->create(['rol' => 'vigilante']);
     $token = apiToken($guard);
 
@@ -194,8 +217,8 @@ test('vigilante delivery requires its own valid single-use code and records trac
 
 test('unauthorized roles cannot register deliveries or list residents', function () {
     $resident = User::factory()->create(['rol' => 'residente']);
-    [$packageResident, $apartment] = apiResidenteConApartamento();
-    $package = Paquete::query()->create(['residente_id' => $packageResident->id, 'apartamento_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'ROLE-1', 'estado' => 'Pendiente']);
+    [$packageResident, $apartment] = apiResidenteConCasa();
+    $package = Paquete::query()->create(['residente_id' => $packageResident->id, 'casa_id' => $apartment->id, 'empresa' => 'Envio', 'guia' => 'ROLE-1', 'estado' => 'Pendiente']);
     $token = apiToken($resident);
     $this->withToken($token)->postJson('/api/paquetes', [])->assertForbidden();
     $this->withToken($token)->postJson('/api/paquetes/'.$package->id.'/entrega', [])->assertForbidden();

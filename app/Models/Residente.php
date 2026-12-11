@@ -33,14 +33,15 @@ class Residente extends Model
         return $this->hasMany(AutorizacionRetiro::class);
     }
 
+    public function casas(): BelongsToMany
+    {
+        return $this->belongsToMany(Casa::class, 'casa_residente', 'residente_id', 'casa_id');
+    }
+
+    /** @deprecated Use casas(). */
     public function apartamentos(): BelongsToMany
     {
         return $this->casas();
-    }
-
-    public function casas(): BelongsToMany
-    {
-        return $this->belongsToMany(Apartamento::class, 'apartamento_residente', 'residente_id', 'apartamento_id');
     }
 
     public function user(): HasOne

@@ -15,7 +15,7 @@
                 <form class="formulario-paquete" action="{{ route('paquetes.update', $paquete) }}" method="post">
                     @csrf
                     @method('PATCH')
-                    @foreach (['empresa' => 'Empresa de mensajería', 'guia' => 'Guía / tracking', 'destinatario' => 'Destinatario'] as $campo => $etiqueta)
+                    @foreach (['empresa' => 'Empresa de mensajería', 'destinatario' => 'Destinatario'] as $campo => $etiqueta)
                         <div class="grupo-input full-width">
                             <label for="{{ $campo }}">{{ $etiqueta }}</label>
                             <input id="{{ $campo }}" name="{{ $campo }}" value="{{ old($campo, $paquete->$campo) }}" @if ($campo === 'destinatario') maxlength="255" @endif required>

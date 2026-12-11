@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\AutorizacionRetiro;
 use App\Models\Paquete;
 use App\Models\Residente;
@@ -15,25 +15,25 @@ uses(RefreshDatabase::class);
 function paqueteRnf(array $atributos = []): Paquete
 {
     $residente = $atributos['residente'] ?? Residente::factory()->create();
-    $apartamento = $atributos['apartamento'] ?? Apartamento::factory()->create();
-    $residente->apartamentos()->syncWithoutDetaching([$apartamento->id]);
+    $casa = $atributos['casa'] ?? Casa::factory()->create();
+    $residente->casas()->syncWithoutDetaching([$casa->id]);
 
     return Paquete::query()->create(array_merge([
         'residente_id' => $residente->id,
-        'apartamento_id' => $apartamento->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Mensajería Segura',
-        'guia' => 'RNF-001',
+        'destinatario' => $residente->nombre,
         'estado' => 'Pendiente',
-    ], collect($atributos)->except(['residente', 'apartamento'])->all()));
+    ], collect($atributos)->except(['residente', 'casa'])->all()));
 }
 
 test('vigilante registration form is usable and responsive-ready', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $residente = Residente::factory()->create();
-    $apartamento = Apartamento::factory()->create();
-    $apartamentoInactivo = Apartamento::factory()->create(['codigo' => 'F99', 'activo' => false]);
-    $residente->apartamentos()->attach($apartamento);
-    $residente->apartamentos()->attach($apartamentoInactivo);
+    $casa = Casa::factory()->create();
+    $casaInactivo = Casa::factory()->create(['codigo' => 'F99', 'activo' => false]);
+    $residente->casas()->attach($casa);
+    $residente->casas()->attach($casaInactivo);
 
     $this->actingAs($vigilante)->get(route('registro-paquetes'))
         ->assertOk()
@@ -46,7 +46,7 @@ test('vigilante registration form is usable and responsive-ready', function () {
         ->assertDontSee('residente_busqueda')
         ->assertDontSee('id="direccion"', false)
         ->assertSee('empresa')
-        ->assertSee('guia')
+        ->assertDontSee('guia')
         ->assertSee('foto')
         ->assertSee('detalles')
         ->assertSee('Registrar y notificar al residente')
@@ -59,19 +59,19 @@ test('security middleware isolates roles, resident data, inactive accounts and i
     $residenteUno = Residente::factory()->create();
     $residenteDos = Residente::factory()->create();
     $usuarioResidente = User::factory()->create(['rol' => 'residente', 'residente_id' => $residenteUno->id]);
-    $apartamentoUno = Apartamento::factory()->create();
-    $residenteUno->apartamentos()->attach($apartamentoUno);
-    $apartamentoDos = Apartamento::factory()->create();
-    $residenteDos->apartamentos()->attach($apartamentoDos);
-    paqueteRnf(['residente' => $residenteDos, 'apartamento' => $apartamentoDos, 'guia' => 'AJENO-RNF']);
+    $casaUno = Casa::factory()->create();
+    $residenteUno->casas()->attach($casaUno);
+    $casaDos = Casa::factory()->create();
+    $residenteDos->casas()->attach($casaDos);
+    paqueteRnf(['residente' => $residenteDos, 'casa' => $casaDos, 'destinatario' => 'Ajeno RNF']);
 
     $this->actingAs($vigilante)->get(route('residentes'))->assertForbidden();
     $this->actingAs($usuarioResidente)->get(route('reportes'))->assertForbidden();
     $this->actingAs($usuarioResidente)->get(route('registro-paquetes'))->assertForbidden();
     $this->actingAs($usuarioResidente)->get(route('mis-paquetes'))->assertDontSee('AJENO-RNF');
-    $this->actingAs($usuarioResidente)->post(route('autorizaciones.store', paqueteRnf(['residente' => $residenteDos, 'apartamento' => $apartamentoDos])))->assertForbidden();
+    $this->actingAs($usuarioResidente)->post(route('autorizaciones.store', paqueteRnf(['residente' => $residenteDos, 'casa' => $casaDos])))->assertForbidden();
     $this->actingAs($vigilante)->from(route('registro-paquetes'))->post(route('paquetes.store'), [
-        'apartamento_id' => $apartamentoUno->id, 'empresa' => 'Empresa', 'guia' => 'ARCHIVO-RNF',
+        'casa_id' => $casaUno->id, 'empresa' => 'Empresa',
         'destinatario' => 'Residente',
         'foto' => UploadedFile::fake()->create('archivo.exe', 100, 'application/x-msdownload'),
     ])->assertSessionHasErrors('foto');
@@ -93,13 +93,13 @@ test('package registration and notification complete within three seconds in the
     Notification::fake();
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $residente = Residente::factory()->create();
-    $apartamento = Apartamento::factory()->create();
-    $residente->apartamentos()->attach($apartamento);
+    $casa = Casa::factory()->create();
+    $residente->casas()->attach($casa);
     User::factory()->create(['rol' => 'residente', 'residente_id' => $residente->id]);
 
     $inicio = hrtime(true);
     $this->actingAs($vigilante)->post(route('paquetes.store'), [
-        'apartamento_id' => $apartamento->id, 'empresa' => 'Entrega Rápida', 'guia' => 'RNF-RAPIDO',
+        'casa_id' => $casa->id, 'empresa' => 'Entrega Rápida',
         'destinatario' => 'Residente',
     ])->assertRedirect(route('confirmacion'));
     $duracionSegundos = (hrtime(true) - $inicio) / 1_000_000_000;
@@ -111,8 +111,8 @@ test('delivery traceability is server controlled and immutable after delivery', 
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $otroVigilante = User::factory()->create(['rol' => 'vigilante']);
     $residente = Residente::factory()->create(['nombre' => 'Residente RNF']);
-    $apartamento = Apartamento::factory()->create();
-    $paquete = paqueteRnf(['residente' => $residente, 'apartamento' => $apartamento]);
+    $casa = Casa::factory()->create();
+    $paquete = paqueteRnf(['residente' => $residente, 'casa' => $casa]);
 
     $this->actingAs($vigilante)->post(route('entrega.validar', $paquete), ['codigo_entrega' => $paquete->codigo_entrega])->assertSessionHas('success');
     $this->actingAs($vigilante)->post(route('entrega.confirmar', $paquete), [
@@ -135,8 +135,8 @@ test('delivery traceability is server controlled and immutable after delivery', 
 test('delivery to an authorized person consumes the authorization with traceability', function () {
     $vigilante = User::factory()->create(['rol' => 'vigilante']);
     $residente = Residente::factory()->create(['nombre' => 'Residente Autorización']);
-    $apartamento = Apartamento::factory()->create();
-    $paquete = paqueteRnf(['residente' => $residente, 'apartamento' => $apartamento]);
+    $casa = Casa::factory()->create();
+    $paquete = paqueteRnf(['residente' => $residente, 'casa' => $casa]);
     $autorizacion = AutorizacionRetiro::query()->create([
         'paquete_id' => $paquete->id, 'residente_id' => $residente->id, 'nombre_autorizado' => 'Tercero RNF',
         'documento_autorizado' => '123456', 'relacion' => 'Familiar', 'estado' => AutorizacionRetiro::ACTIVA,

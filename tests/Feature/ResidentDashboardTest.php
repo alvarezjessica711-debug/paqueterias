@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Apartamento;
+use App\Models\Casa;
 use App\Models\Paquete;
 use App\Models\Residente;
 use App\Models\User;
@@ -16,12 +16,12 @@ test('the dashboard displays the resident assigned to a package', function () {
         'rol' => 'residente',
         'residente_id' => $residente->id,
     ]);
-    $apartamento = Apartamento::factory()->create(['codigo' => 'C10']);
-    $residente->apartamentos()->attach($apartamento);
+    $casa = Casa::factory()->create(['codigo' => 'C10']);
+    $residente->casas()->attach($casa);
 
     Paquete::query()->create([
         'residente_id' => $residente->id,
-        'apartamento_id' => $apartamento->id,
+        'casa_id' => $casa->id,
         'empresa' => 'Servientrega',
         'detalles' => 'Caja mediana',
         'estado' => 'Pendiente',
